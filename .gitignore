@@ -1,0 +1,10 @@
+# Your real connection values. Copy config.example.json to config.local.json and fill it in.
+config.local.json
+*.local.json
+
+# App data and exports
+lifeadmin-data*.json
+lifeadmin-export.csv
+
+.DS_Store
+__pycache__/

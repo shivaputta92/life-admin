@@ -1,0 +1,7 @@
+{
+  "connections": [
+    { "type": "googleSheets", "name": "Life Admin Records", "spreadsheetId": "YOUR_SPREADSHEET_ID", "tab": "Records" },
+    { "type": "googleDrive", "name": "Google Drive", "folderId": "YOUR_FOLDER_ID" },
+    { "type": "localFolder", "name": "Taxes", "path": "YOUR_FOLDER_PATH" }
+  ]
+}

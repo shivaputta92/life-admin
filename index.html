@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Life Admin</title>
+<meta name="claude:search" content="A personal life-admin dashboard that tracks expiring IDs and insurance, home bills and paychecks in one place, with search across files on a Mac and synced cloud folders. Installs as a Mac app, shows alerts before things expire. Similar to a personal document vault or household binder.">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions":["full-access","notifications","menu-bar"]}</script>
+<style>
+:root{--bg:#f5f4ef;--sf:#fff;--ink:#1c2220;--mute:#69736e;--line:#e2e0d8;--ac:#1f6f5c;--acx:#e3f1ec;--warn:#a85f00;--warnx:#fdf0dc;--bad:#b3261e;--badx:#fbe4e1;--ok:#2a7a4b;--okx:#e2f3e8;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#131715;--sf:#1b201d;--ink:#eceee9;--mute:#97a09a;--line:#2a312d;--ac:#62c8a9;--acx:#1e2e29;--warn:#e8a73f;--warnx:#33291a;--bad:#ff8f85;--badx:#3a1f1d;--ok:#74d29b;--okx:#1c3226}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}h1,h2,h3{margin:0;font-weight:650}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="drag"></div>
+<div id="app">
+<nav id="nav">
+<div class="brand"><span class="logo">✓</span><span>Life Admin</span></div>
+<div id="navlinks"></div>
+<div class="navfoot" id="navfoot"></div>
+</nav>
+<main id="main"></main>
+</div>
+<div id="toast" role="status"></div>
+<style>
+#app{display:flex;min-height:100vh}
+#drag{position:fixed;top:0;left:0;right:0;height:36px;-webkit-app-region:drag;z-index:50;display:none}
+body.desk #drag{display:block}
+#nav{width:208px;flex:none;background:var(--sf);border-right:1px solid var(--line);padding:18px 12px;display:flex;flex-direction:column;gap:6px;position:sticky;top:0;height:100vh}
+body.desk #nav{padding-top:48px}
+.brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px;padding:0 8px 12px}
+.logo{width:24px;height:24px;border-radius:7px;background:var(--ac);color:var(--bg);display:grid;place-items:center;font-size:14px}
+.nl{display:flex;justify-content:space-between;align-items:center;width:100%;border:0;background:none;text-align:left;padding:8px 10px;border-radius:8px;cursor:pointer;color:var(--ink);-webkit-app-region:no-drag}
+.nl:hover{background:var(--acx)}.nl.on{background:var(--acx);color:var(--ac);font-weight:600}
+.nl .n{font-size:11px;background:var(--badx);color:var(--bad);border-radius:99px;padding:1px 7px;font-weight:600}
+.navfoot{margin-top:auto;font-size:12px;color:var(--mute);padding:8px}
+#main{flex:1;min-width:0;padding:28px 34px 60px;max-width:1100px}
+body.desk #main{padding-top:48px}
+@media(max-width:700px){#app{flex-direction:column}#nav{width:auto;height:auto;position:static;flex-direction:row;flex-wrap:wrap}#navlinks{display:flex;flex-wrap:wrap}.navfoot{display:none}#main{padding:18px}}
+</style>
+<style>
+.top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:18px;flex-wrap:wrap}
+.top h1{font-size:24px}.sub{color:var(--mute);margin-top:2px}
+.btn{border:1px solid var(--line);background:var(--sf);border-radius:8px;padding:7px 12px;cursor:pointer;-webkit-app-region:no-drag}
+.btn:hover{border-color:var(--ac)}.btn.pri{background:var(--ac);border-color:var(--ac);color:var(--bg);font-weight:600}
+.btn.sm{padding:3px 9px;font-size:12px}.btn.danger{color:var(--bad)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:22px}
+.tile{background:var(--sf);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.tile .k{color:var(--mute);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.tile .v{font-size:26px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums}
+.tile .s{color:var(--mute);font-size:12px}
+.card{background:var(--sf);border:1px solid var(--line);border-radius:12px;margin-bottom:18px;overflow:hidden}
+.card>h3{padding:12px 16px;border-bottom:1px solid var(--line);font-size:14px;display:flex;justify-content:space-between;align-items:center}
+.row{display:flex;align-items:center;gap:12px;padding:11px 16px;border-bottom:1px solid var(--line)}.row:last-child{border-bottom:0}
+.row .t{flex:1;min-width:0}.row .t b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .t span{color:var(--mute);font-size:12px}
+.row .amt{font-variant-numeric:tabular-nums;font-weight:600}
+.chip{min-width:108px;text-align:center;border-radius:99px;padding:3px 9px;font-size:12px;font-weight:650;white-space:nowrap}
+.chip.bad{background:var(--badx);color:var(--bad)}.chip.warn{background:var(--warnx);color:var(--warn)}.chip.ok{background:var(--okx);color:var(--ok)}.chip.mute{background:var(--bg);color:var(--mute)}
+.empty{padding:26px 18px;color:var(--mute);text-align:center}
+.pills{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
+.pill{border:1px solid var(--line);background:var(--sf);border-radius:99px;padding:4px 12px;cursor:pointer}.pill.on{background:var(--ac);color:var(--bg);border-color:var(--ac)}
+.banner{background:var(--warnx);color:var(--warn);border-radius:10px;padding:10px 14px;margin-bottom:16px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.banner.info{background:var(--acx);color:var(--ac)}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:9px 16px;border-bottom:1px solid var(--line)}th{color:var(--mute);font-size:12px;font-weight:600}td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tr:last-child td{border-bottom:0}
+.sbox{display:flex;gap:8px;margin-bottom:16px}.sbox input{flex:1;padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:var(--sf)}
+.src{font-size:11px;border-radius:6px;padding:2px 7px;background:var(--acx);color:var(--ac);font-weight:600;white-space:nowrap}
+.path{color:var(--mute);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gate{max-width:520px;margin:12vh auto;text-align:center}.gate p{color:var(--mute)}
+</style>
+<style>
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:center;z-index:100;padding:16px}
+.modal{background:var(--sf);border-radius:14px;width:min(520px,100%);max-height:92vh;overflow:auto;padding:20px;border:1px solid var(--line)}
+.modal h2{margin-bottom:14px;font-size:18px}
+.f{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}.f label{font-size:12px;color:var(--mute);font-weight:600}
+.f input,.f select,.f textarea{padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.acts{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}.acts .sp{flex:1}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:99px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:200;max-width:80vw}
+#toast.on{opacity:1}
+.kv{padding:12px 16px;border-bottom:1px solid var(--line)}.kv:last-child{border-bottom:0}.kv p{margin:2px 0 8px;color:var(--mute)}
+code{background:var(--bg);padding:1px 6px;border-radius:5px;font-size:12px}
+</style>
+<script type="module">
+const $=s=>document.querySelector(s);
+function h(tag,a,...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(a||{})){if(k==='class')e.className=v;else if(k.startsWith('on'))e[k]=v;else if(v!==false&&v!=null)e.setAttribute(k,v===true?'':v)}for(const kid of kids.flat()){if(kid==null||kid===false)continue;e.append(kid&&kid.nodeType?kid:document.createTextNode(String(kid)))}return e}
+const money=n=>(n===''||n==null||isNaN(+n))?'—':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(+n);
+const uid=()=>Math.random().toString(36).slice(2,10);
+const today=()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),d.getDate())};
+const parse=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const daysLeft=s=>Math.round((parse(s)-today())/864e5);
+const fmtDate=s=>s?parse(s).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):'—';
+function addMonths(d,n){const x=new Date(d.getFullYear(),d.getMonth()+n,1);const last=new Date(x.getFullYear(),x.getMonth()+1,0).getDate();x.setDate(Math.min(d.getDate(),last));return x}
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),3200)}
+
+const EXP_CATS=['Passport','Driver license','State ID / Real ID','Visa / Green card','Car insurance','Car registration','Car inspection','Home insurance','Warranty','Other'];
+const BILL_CATS=['Mortgage','Property tax','HOA','Electric','Gas','Water / Sewer','Internet','Trash','Home insurance','Car insurance','Other'];
+const groupOf=c=>/Passport|license|ID|Visa/i.test(c)?'IDs':/^Car/i.test(c)?'Car':/Home|Warranty/i.test(c)?'Home':'Other';
+const RECUR={once:'One time',monthly:'Monthly',quarterly:'Quarterly',yearly:'Yearly'};
+
+let desktop=null,S={records:[],notified:{}},dir='~/LifeAdmin',tab='home',filter='All',blocked=false,perms={},cloud=[],home='',searchRes=null,searchQ='';
+const DATA='lifeadmin-data.json';
+
+/* ---------- storage ---------- */
+function fixS(){S.records??=[];S.notified??={};S.deleted??=[];S.base??={}}
+async function loadData(){await loadData0();fixS()}
+async function loadData0(){
+  if(!desktop?.fs){try{S=JSON.parse(localStorage.getItem('la-data')||'null')||S}catch{}return}
+  try{const c=JSON.parse(await desktop.fs.readFile('~/.lifeadmin.json','utf8'));if(c.dir)dir=c.dir}catch(e){if(!String(e.message).startsWith('ENOENT'))console.error(e)}
+  await desktop.fs.mkdir(dir,{recursive:true});
+  try{S=Object.assign({records:[],notified:{}},JSON.parse(await desktop.fs.readFile(dir+'/'+DATA,'utf8')))}
+  catch(e){if(!String(e.message).startsWith('ENOENT')){blocked=true;console.error(e)}}
+}
+async function persist(){
+  if(blocked){toast('Saving is paused: the data file could not be read. Nothing was overwritten.');return false}
+  if(!desktop?.fs){try{localStorage.setItem('la-data',JSON.stringify(S))}catch{}}
+  else{try{
+    const p=dir+'/'+DATA;
+    if(await desktop.fs.exists(p))await desktop.fs.copyFile(p,dir+'/lifeadmin-data.backup.json');
+    await desktop.fs.writeFile(p,JSON.stringify(S,null,1),'utf8');
+  }catch(e){toast('Could not save: '+e.message);return false}}
+  return true;
+}
+async function save(){if(!await persist())return;render();if(desktop?.fs)checkAlerts();scheduleSync()}
+
+/* ---------- derived ---------- */
+const recs=k=>S.records.filter(r=>r.kind===k);
+function attention(){
+  const out=[];
+  for(const r of recs('expiry')){const d=daysLeft(r.date);if(d<=90)out.push({r,d})}
+  for(const r of recs('bill')){if(r.paid)continue;const d=daysLeft(r.date);if(d<=14)out.push({r,d})}
+  return out.sort((a,b)=>a.d-b.d);
+}
+function when(d,kind){
+  if(kind==='bill')return d<0?`${-d}d overdue`:d===0?'Due today':`Due in ${d}d`;
+  return d<0?`Expired ${-d}d ago`:d===0?'Expires today':`${d} days left`;
+}
+function tone(d,kind){return d<0?'bad':d<=(kind==='bill'?3:30)?'bad':d<=(kind==='bill'?14:90)?'warn':'ok'}
+const srcOf=p=>/GoogleDrive|Google Drive/i.test(p)?'Google Drive':/Dropbox/i.test(p)?'Dropbox':/OneDrive/i.test(p)?'OneDrive':/Mobile Documents|CloudDocs/i.test(p)?'iCloud':'Mac';
+
+/* ---------- alerts, dock, menu bar ---------- */
+async function refreshPerms(){if(desktop?.permissions)try{perms=await desktop.permissions.state()}catch{}}
+async function refreshBadges(){
+  if(!desktop?.fs)return;
+  const att=attention();
+  try{await desktop.app.dock.setBadge(att.length?String(att.length):'')}catch{}
+  if(perms['menu-bar']==='granted'){
+    try{await desktop.tray.set({title:att.length?`⚠ ${att.length}`:'✓',toolTip:'Life Admin',menu:[
+      {label:'Open Life Admin',click:()=>desktop.window.show()},{type:'separator'},
+      ...(att.length?att.slice(0,8).map(a=>({label:`${a.r.title} — ${when(a.d,a.r.kind)}`,enabled:false})):[{label:'Nothing needs attention',enabled:false}])]})}catch(e){console.error(e)}
+  }
+}
+async function checkAlerts(){
+  await refreshBadges();
+  if(perms.notifications!=='granted')return;
+  const fresh=[];
+  for(const{r,d}of attention()){
+    const steps=r.kind==='bill'?[0,3,7]:[0,7,30,90];
+    const t=steps.find(x=>d<=x);if(t==null)continue;
+    const key=r.id+'|'+r.date;
+    if((S.notified[key]??999)>t){S.notified[key]=t;fresh.push(`${r.title}: ${when(d,r.kind).toLowerCase()}`)}
+  }
+  if(!fresh.length)return;
+  try{
+    for(const m of fresh.slice(0,4))await desktop.notification.show({body:m});
+    if(fresh.length>4)await desktop.notification.show({body:`…and ${fresh.length-4} more items need attention`});
+  }catch(e){console.error(e)}
+  try{await desktop.fs.writeFile(dir+'/'+DATA,JSON.stringify(S,null,1),'utf8')}catch{}
+}
+
+/* ---------- forms ---------- */
+function openForm(kind,rec,prefill){
+  const isNew=!rec;const r=Object.assign({id:uid(),kind,title:'',category:'',date:'',amount:'',recur:'monthly',gross:'',net:'',file:'',notes:''},prefill||{},rec||{});
+  const F={};const field=(key,label,el)=>{F[key]=el;return h('div',{class:'f'},h('label',{},label),el)};
+  const inp=(key,type,val,extra)=>h('input',Object.assign({type,value:val??''},extra||{}));
+  const sel=(opts,val)=>{const s=h('select',{},opts.map(o=>Array.isArray(o)?h('option',{value:o[0]},o[1]):h('option',{value:o},o)));s.value=val;return s};
+  const body=[];
+  if(kind==='expiry'){
+    body.push(field('title','What is it?',inp('title','text',r.title,{placeholder:'e.g. US passport, Geico auto policy'})));
+    body.push(h('div',{class:'two'},field('category','Type',sel(EXP_CATS,r.category||EXP_CATS[0])),field('date','Expires on',inp('date','date',r.date))));
+  }else if(kind==='bill'){
+    body.push(field('title','Bill',inp('title','text',r.title,{placeholder:'e.g. Mortgage, Duke Energy'})));
+    body.push(h('div',{class:'two'},field('category','Type',sel(BILL_CATS,r.category||BILL_CATS[0])),field('amount','Amount',inp('amount','number',r.amount,{step:'0.01',min:'0'}))));
+    body.push(h('div',{class:'two'},field('date','Next due date',inp('date','date',r.date)),field('recur','Repeats',sel(Object.entries(RECUR),r.recur||'monthly'))));
+  }else{
+    body.push(field('title','Employer',inp('title','text',r.title,{placeholder:'Employer name'})));
+    body.push(field('date','Pay date',inp('date','date',r.date)));
+    body.push(h('div',{class:'two'},field('gross','Gross pay',inp('gross','number',r.gross,{step:'0.01',min:'0'})),field('net','Net pay (take-home)',inp('net','number',r.net,{step:'0.01',min:'0'}))));
+  }
+  body.push(field('file','File on this Mac (path, optional)',inp('file','text',r.file,{placeholder:'~/Documents/passport.pdf'})));
+  body.push(field('notes','Notes (policy #, account, anything)',h('textarea',{rows:'2'},r.notes||'')));
+  const err=h('div',{class:'sub',style:'color:var(--bad);min-height:18px'});
+  let armed=false;
+  const del=isNew?null:h('button',{class:'btn danger',onclick:async e=>{
+    if(!armed){armed=true;e.target.textContent='Click again to delete this record';return}
+    S.records=S.records.filter(x=>x.id!==r.id);S.deleted.push(r.id);ov.remove();await save();toast('Record deleted (the file itself is untouched)')}},'Delete');
+  const ov=h('div',{class:'ov',onclick:e=>{if(e.target===ov)ov.remove()}},h('div',{class:'modal'},
+    h('h2',{},(isNew?'Add ':'Edit ')+({expiry:'ID or policy',bill:'bill',pay:'paycheck'})[kind]),body,err,
+    h('div',{class:'acts'},del,h('span',{class:'sp'}),h('button',{class:'btn',onclick:()=>ov.remove()},'Cancel'),
+      h('button',{class:'btn pri',onclick:async()=>{
+        const v=k=>F[k]?.value?.trim?.()??'';
+        const out=Object.assign({},r,{title:v('title'),date:v('date'),file:v('file'),notes:F.notes.value.trim()});
+        if(F.category)out.category=F.category.value;if(F.amount)out.amount=v('amount');if(F.recur)out.recur=F.recur.value;
+        if(F.gross){out.gross=v('gross');out.net=v('net')}
+        if(!out.title||!out.date){err.textContent='Name and date are required.';return}
+        if(kind==='pay'&&out.net===''){err.textContent='Enter the net pay.';return}
+        delete out.sample;
+        const i=S.records.findIndex(x=>x.id===r.id);if(i>=0)S.records[i]=out;else S.records.push(out);
+        ov.remove();await save();toast('Saved')}},'Save'))));
+  document.body.append(ov);F.title.focus();
+}
+function markPaid(r){
+  r.lastPaid=iso(today());
+  const step={monthly:1,quarterly:3,yearly:12}[r.recur];
+  if(step)r.date=iso(addMonths(parse(r.date),step));else r.paid=true;
+  save();toast(step?`Marked paid. Next due ${fmtDate(r.date)}`:'Marked paid');
+}
+const openFile=p=>desktop?.shell?.openPath(p).catch(e=>toast("Couldn't open: "+e.message));
+const isUrl=s=>/^https:\/\//.test(s||'');
+const fileBtn=r=>!r.file?null:isUrl(r.file)?h('a',{class:'btn sm',href:r.file,target:'_blank',rel:'noopener',style:'text-decoration:none'},'Open file'):desktop?.shell?h('button',{class:'btn sm',onclick:()=>openFile(r.file)},'Open file'):null;
+
+/* ---------- Google Sheets sync + Drive search ---------- */
+const SH='Google Sheets',DR='Google Drive',GM='Gmail';
+/* Connections are a list you manage in the Connections tab. A fresh install is seeded from config.local.json
+   (git-ignored), which holds only non-secret IDs and paths. Sign-in is handled by Claude's own Google connection. */
+let CFG={};
+const isPlaceholder=v=>v==null||String(v).trim()===''||/^YOUR_|^<.*>$/i.test(String(v).trim());
+async function loadCfg(){if(location.protocol==='file:')return;try{const r=await fetch('config.local.json',{cache:'no-store'});if(r.ok){const j=await r.json();if(j&&typeof j==='object')CFG=j}}catch{}}
+const FIELDS=['id','kind','title','category','date','amount','recur','gross','net','file','notes','paid','lastPaid'];
+let mcp=null,mcpP=null,syncing=false,syncAgain=false,syncTimer=null,autoOff=false,syncInit=false,syncState={status:'idle',msg:''};
+const TYPES={
+  googleSheets:{label:'Google Sheets',short:'Sheet',role:'Syncs your records to a Google Sheet.',needs:'mcp',single:true},
+  googleDrive:{label:'Google Drive',short:'Drive',role:'Adds Google Drive files to search.',needs:'mcp'},
+  localFolder:{label:'Mac folder',short:'Folder',role:'Adds a folder on this Mac to search.',needs:'desktop'},
+  gmail:{label:'Gmail',short:'Mail',role:'Searches one Gmail account for bills, pay stubs and renewals. Read-only: only subjects and senders are read, never email bodies. Add one connection per account.',needs:'mcp'}
+};
+const conns=t=>(S.connections||[]).filter(c=>c.enabled!==false&&(!t||c.type===t));
+const validId=v=>/^[A-Za-z0-9_-]{20,}$/.test(String(v||'').trim());
+const sheetConn=()=>conns('googleSheets').find(c=>validId(c.spreadsheetId));
+const sid=()=>sheetConn()?String(sheetConn().spreadsheetId).trim():'';
+const tabName=()=>String(sheetConn()?.tab||'Records').trim()||'Records';
+const rng=a=>{const t=tabName();return (/^[A-Za-z0-9_]+$/.test(t)?t:"'"+t.replace(/'/g,"''")+"'")+'!'+a};
+const expand=p=>{p=String(p||'').trim();if(p==='~')return home;if(p.startsWith('~/'))return home+p.slice(1);return p.startsWith('/')?p:''};
+const localDirs=()=>[...new Set(conns('localFolder').map(c=>expand(c.path)).filter(Boolean))];
+const num=v=>{const t=String(v??'').replace(/[^0-9.\-]/g,'');return t===''||isNaN(+t)?'':String(+t)};
+const ndate=v=>{v=String(v??'').trim();let m;if(/^\d{4}-\d{2}-\d{2}$/.test(v))return v;if(m=v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/))return `${m[3]}-${m[1].padStart(2,'0')}-${m[2].padStart(2,'0')}`;return v};
+const normRec=r=>({id:String(r.id||''),kind:r.kind,title:String(r.title??'').trim(),category:String(r.category??'').trim(),date:ndate(r.date),amount:num(r.amount),recur:r.recur||(r.kind==='bill'?'once':''),gross:num(r.gross),net:num(r.net),file:String(r.file??'').trim(),notes:String(r.notes??'').trim(),paid:!!r.paid&&r.paid!=='false',lastPaid:ndate(r.lastPaid)});
+const hashRec=r=>{const n=normRec(r);return JSON.stringify(FIELDS.map(f=>n[f]))};
+const safe=v=>{const t=String(v??'');return /^[=+\-@]/.test(t)?' '+t:t};
+const toRow=r=>{const n=normRec(r);return FIELDS.map(f=>f==='amount'||f==='gross'||f==='net'?(n[f]===''?'':Number(n[f])):f==='paid'?(n.paid?'yes':''):safe(n[f]))};
+const friendly=e=>{switch(e?.code){
+  case 'needs_reauth':return 'Google needs you to sign in again. Reconnect it in Claude Settings → Connectors.';
+  case 'server_not_connected':return 'Google Drive or Google Sheets is not connected in Claude.';
+  case 'approval_required':case 'consent_required':return 'Approval needed. Press Sync now and allow access when asked.';
+  case 'not_in_manifest':case 'blocked_by_policy':return 'Access to this Google connection is turned off for this app.';
+  case 'server_unavailable':case 'upstream_error':return 'Google did not answer. It will retry on the next sync.';
+  case 'tool_error':return 'Google refused the request: '+String(e.message||'').slice(0,140);
+  default:return 'Sync failed ('+(e?.code||'unknown')+').'}};
+const payloadOf=res=>{let p=res?.payload;if(typeof p==='string'){try{p=JSON.parse(p)}catch{}}return p&&p.content&&!Array.isArray(p.content)?p.content:p};
+function softRender(){const a=document.activeElement;if(document.querySelector('.ov')||(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)))return;render()}
+function setSync(status,msg){syncState={status,msg};if(!document.querySelector('.ov'))$('#navfoot').textContent=footText();if(tab==='settings'||status==='err')softRender()}
+const footText=()=>(desktop?.fs?'Saved in '+dir.replace(home,'~'):'Preview mode')+(syncState.status==='ok'?' · Sheet synced '+new Date(S.lastSync).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):syncState.status==='err'?' · Sheet sync paused':'');
+function scheduleSync(){if(!mcp||autoOff)return;clearTimeout(syncTimer);syncTimer=setTimeout(()=>sync(),2500)}
+async function sync(manual){
+  if(!mcp||needGate||blocked)return;
+  if(!sid()){setSync('idle','Add a Google Sheets connection under Connections to turn on sync.');return}
+  if(manual)autoOff=false;
+  if(syncing){syncAgain=true;return}
+  syncing=true;setSync('busy','Syncing with Google Sheets…');
+  try{
+    const res=await mcp.callTool(SH,'get_values',{spreadsheetId:sid(),range:rng('A1:M2000')},{cache:false});
+    const pv=payloadOf(res);const vals=Array.isArray(pv?.values)?pv.values:[];
+    const header=vals[0]||[],rows=vals.slice(1);
+    const sheetRecs=[],seen=new Set();
+    for(const row of rows){
+      const o={};FIELDS.forEach((f,i)=>o[f]=row[i]??'');
+      if(!['expiry','bill','pay'].includes(String(o.kind).trim())||!String(o.title).trim())continue;
+      o.kind=String(o.kind).trim();o.paid=/^(true|yes|1|y)$/i.test(String(o.paid).trim());
+      o.id=String(o.id).trim()||uid();if(seen.has(o.id))continue;seen.add(o.id);
+      sheetRecs.push(normRec(o));
+    }
+    const sheetById=new Map(sheetRecs.map(r=>[r.id,r])),real=S.records.filter(r=>!r.sample),localById=new Map(real.map(r=>[r.id,r])),del=new Set(S.deleted),next=[];
+    for(const r of sheetRecs){
+      if(del.has(r.id))continue;
+      const l=localById.get(r.id);
+      if(!l){next.push(r);continue}
+      const lh=hashRec(l),sh=hashRec(r),base=S.base[r.id];
+      next.push(sh===lh?l:(base==null||lh===base)?Object.assign({},l,r):l);
+    }
+    for(const l of real){
+      if(sheetById.has(l.id))continue;
+      const base=S.base[l.id];
+      if(base!=null&&hashRec(l)===base)continue;
+      next.push(l);
+    }
+    S.records=[...next,...S.records.filter(r=>r.sample)];
+    const out=next;
+    const same=header.join('|')===FIELDS.join('|')&&rows.length===sheetRecs.length&&out.length===sheetRecs.length&&out.every(r=>sheetById.has(r.id)&&hashRec(sheetById.get(r.id))===hashRec(r));
+    if(!same){
+      const values=[FIELDS,...out.map(toRow)];
+      while(values.length<Math.max(out.length,rows.length)+1)values.push(FIELDS.map(()=>''));
+      await mcp.callTool(SH,'update_values',{spreadsheetId:sid(),range:rng('A1:M'+values.length),values});
+    }
+    S.base={};for(const r of out)S.base[r.id]=hashRec(r);S.deleted=[];S.lastSync=Date.now();
+    await persist();setSync('ok',`Synced ${out.length} records at ${new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}.`);
+    softRender();if(desktop?.fs)checkAlerts();
+  }catch(e){
+    console.error(e);if(/needs_reauth|server_not_connected|approval_required|consent_required|not_in_manifest|blocked_by_policy/.test(e?.code||''))autoOff=true;
+    setSync('err',friendly(e));
+  }finally{syncing=false;if(syncAgain){syncAgain=false;scheduleSync()}}
+}
+async function driveSearch(q,c){
+  const esc=q.replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+  const fid=String(c?.folderId||'').trim();const scope=/^[A-Za-z0-9_-]+$/.test(fid)?`'${fid}' in ancestors and `:'';
+  const res=await mcp.callTool(DR,'search_files',{query:`${scope}fullText contains '${esc}' and trashed = false`,pageSize:25,excludeContentSnippets:true},{cache:false});
+  const p=payloadOf(res);return Array.isArray(p?.files)?p.files:[];
+}
+const gmailLink=(id,account)=>{if(!/^[A-Za-z0-9]+$/.test(String(id||'')))return '';const a=String(account||'');return /^[^\s<>@]+@[^\s<>@]+$/.test(a)?'https://mail.google.com/mail/?authuser='+encodeURIComponent(a)+'#all/'+id:'https://mail.google.com/mail/u/0/#all/'+id};
+async function gmailSearch(q,c){
+  const extra=String(c?.query||'').trim();
+  const res=await mcp.callTool(c?.server||GM,'search_threads',{query:extra?`(${q}) ${extra}`:q,pageSize:15,view:'THREAD_VIEW_MINIMAL'},{cache:false});
+  const p=payloadOf(res);return (Array.isArray(p?.threads)?p.threads:[]).map(t=>({t,c}));
+}
+async function gmailAll(q,list){
+  const all=[];let err=null;
+  for(const c of list){try{all.push(...await gmailSearch(q,c))}catch(e){err=friendly(e)}}
+  return all.length||!err?all:{err};
+}
+const SCAN_Q='subject:(bill OR statement OR invoice OR "pay stub" OR payslip OR "payment due" OR renewal OR policy OR "your paycheck") newer_than:90d';
+function scanGmail(){
+  const list=mcp?conns('gmail'):[];if(!list.length)return;
+  tab='search';searchQ='';const tok=++searchTok;
+  const res=searchRes={scan:true,mine:[],files:[],drive:undefined,gmail:null};render();
+  (async()=>{res.gmail=await gmailAll(SCAN_Q,list);if(tok===searchTok)render()})();
+}
+function initSync(){
+  if(syncInit)return;syncInit=true;
+  mcpP.then(async m=>{mcp=m;if(!m)return;await refreshServers();render();sync();setInterval(()=>{if(!autoOff)sync()},6e5);
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!autoOff&&Date.now()-(S.lastSync||0)>6e4)sync()})});
+}
+
+/* ---------- Connections tab ---------- */
+let connTest={},armedDel=null,localCheckedAt=0,mcpServers=[];
+const gmailServers=()=>mcpServers.filter(n=>/^Gmail/i.test(n));
+async function refreshServers(){try{const r=await mcp.listTools();const a=Array.isArray(r)?r:(r?.servers||r?.tools||[]);mcpServers=[...new Set(a.map(x=>typeof x==='string'?x:(x.server||x.serverName||x.name)).filter(n=>typeof n==='string'))]}catch{}
+  if(!mcpServers.some(n=>/^Gmail/i.test(n)))mcpServers=[...mcpServers,'Gmail'];}
+async function identifyGmail(server){
+  const res=await mcp.callTool(server,'search_threads',{query:'in:sent',pageSize:1,view:'THREAD_VIEW_METADATA_ONLY'},{cache:false});
+  const m=payloadOf(res)?.threads?.[0]?.messages?.[0];const a=String(m?.sender||'');const e=a.match(/[^\s<>@]+@[^\s<>@]+/);return e?e[0]:'';
+}
+const idFrom=v=>{v=String(v||'').trim();const m=v.match(/\/(?:spreadsheets\/d|folders|d)\/([A-Za-z0-9_-]+)/);return m?m[1]:v};
+const tail=v=>'…'+String(v).slice(-6);
+function connDetail(c){
+  if(c.type==='googleSheets')return `Sheet ${tail(c.spreadsheetId||'')} · tab ${c.tab||'Records'}`;
+  if(c.type==='googleDrive')return c.folderId?`Only folder ${tail(c.folderId)}`:'Whole Drive';
+  if(c.type==='gmail')return (c.account||c.server||'Gmail')+' · read-only'+(c.query?` · limited to ${c.query}`:'');
+  return c.path||'';
+}
+function statusOf(c){
+  const t=TYPES[c.type];
+  if(c.enabled===false)return['mute','Off'];
+  if(t.needs==='mcp'&&!mcp)return['mute','Not available here'];
+  if(t.needs==='desktop'&&!desktop?.fs)return['mute','Mac app only'];
+  if(c.type==='googleSheets'){
+    if(!validId(c.spreadsheetId))return['warn','Needs a Spreadsheet ID'];
+    if(connTest[c.id]&&syncState.status!=='ok'&&syncState.status!=='busy')return connTest[c.id];
+    return syncState.status==='err'?['bad','Needs attention']:syncState.status==='busy'?['mute','Syncing…']:syncState.status==='ok'?['ok','Synced '+new Date(S.lastSync).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})]:['mute','Ready'];
+  }
+  return connTest[c.id]||['mute','Ready'];
+}
+async function testConn(c){
+  try{
+    if(c.type==='googleSheets'){await sync(true);return}
+    if(c.type==='localFolder'){
+      const p=expand(c.path);const st=p?await desktop.fs.stat(p).catch(()=>null):null;
+      connTest[c.id]=st&&st.isDirectory?['ok','Folder found']:['bad','Folder not found'];
+    }else if(c.type==='gmail'){
+      await mcp.callTool(c.server||GM,'search_threads',{query:'in:inbox',pageSize:1,view:'THREAD_VIEW_IDS_ONLY'},{cache:false});
+      connTest[c.id]=['ok','Inbox reachable'];
+    }else if(c.type==='googleDrive'){
+      const fid=String(c.folderId||'').trim();const scope=/^[A-Za-z0-9_-]+$/.test(fid)?`'${fid}' in ancestors and `:'';
+      await mcp.callTool(DR,'search_files',{query:`${scope}trashed = false`,pageSize:1,excludeContentSnippets:true},{cache:false});
+      connTest[c.id]=['ok','Search works'];
+    }
+  }catch(e){connTest[c.id]=['bad',friendly(e).slice(0,60)]}
+  softRender();
+}
+async function checkLocals(){
+  localCheckedAt=Date.now();
+  for(const c of conns('localFolder')){const p=expand(c.path);const st=p?await desktop.fs.stat(p).catch(()=>null):null;connTest[c.id]=st&&st.isDirectory?['ok','Folder found']:['bad','Folder not found']}
+  softRender();
+}
+const cfgKey=c=>[c.type,c.server||'',c.spreadsheetId||'',c.folderId||'',c.path||'',c.account||''].join('|');
+function cfgEntries(){
+  const out=[];
+  for(const c of Array.isArray(CFG.connections)?CFG.connections:[]){
+    if(!c||!TYPES[c.type])continue;
+    if(c.type==='googleSheets'){if(isPlaceholder(c.spreadsheetId)||!validId(c.spreadsheetId))continue;out.push({type:c.type,name:String(c.name||'Life Admin Records'),spreadsheetId:String(c.spreadsheetId).trim(),tab:isPlaceholder(c.tab)?'Records':String(c.tab).trim()})}
+    else if(c.type==='googleDrive')out.push({type:c.type,name:String(c.name||'Google Drive'),folderId:isPlaceholder(c.folderId)?'':String(c.folderId).trim()});
+    else if(c.type==='gmail'){if(isPlaceholder(c.server))continue;out.push({type:c.type,name:String(c.name||'Gmail'),server:String(c.server).trim(),account:isPlaceholder(c.account)?'':String(c.account).trim(),query:isPlaceholder(c.query)?'':String(c.query).trim()})}
+    else if(c.type==='localFolder'){if(isPlaceholder(c.path)||String(c.path).startsWith('-'))continue;out.push({type:c.type,name:String(c.name||c.path),path:String(c.path).trim()})}
+  }
+  return out;
+}
+/* The config file adds each entry once. An entry you later remove stays removed. */
+async function seedConnections(){
+  const entries=cfgEntries();S.seeded??=[];
+  if(!Array.isArray(S.connections)){
+    const out=entries.map(e=>({id:uid(),enabled:true,...e}));
+    if(!out.some(c=>c.type==='googleDrive'))out.push({id:uid(),type:'googleDrive',name:'Google Drive',enabled:true,folderId:''});
+    if(desktop?.fs&&!out.some(c=>c.type==='localFolder'&&String(c.path).trim()==='~'))out.unshift({id:uid(),type:'localFolder',name:'This Mac (home folder)',enabled:true,path:'~'});
+    S.connections=out;S.seeded=entries.map(cfgKey);await persist();return;
+  }
+  let changed=false;
+  for(const e of entries){
+    const k=cfgKey(e);if(S.seeded.includes(k))continue;
+    S.seeded.push(k);changed=true;
+    const dup=S.connections.some(c=>cfgKey(c)===k)||(TYPES[e.type].single&&S.connections.some(c=>c.type===e.type));
+    if(!dup)S.connections.push({id:uid(),enabled:true,...e});
+  }
+  if(changed)await persist();
+}
+function openConn(c){
+  const isNew=!c;const r=Object.assign({id:uid(),type:'googleDrive',name:'',enabled:true},c||{});
+  const F={};let account=r.account||'';const err=h('div',{class:'sub',style:'color:var(--bad);min-height:18px'});
+  const typeSel=h('select',{disabled:!isNew},Object.entries(TYPES).map(([k,t])=>h('option',{value:k,disabled:isNew&&t.single&&(S.connections||[]).some(x=>x.type===k)},t.label+(isNew&&t.single&&(S.connections||[]).some(x=>x.type===k)?' (already added)':''))));
+  typeSel.value=r.type;
+  const box=h('div');
+  const field=(key,label,val,ph,help)=>{F[key]=h('input',{type:'text',value:val??'',placeholder:ph||''});return h('div',{class:'f'},h('label',{},label),F[key],help?h('span',{class:'sub',style:'font-size:12px'},help):null)};
+  const draw=()=>{
+    const t=typeSel.value;const kids=[h('p',{class:'sub',style:'margin:0 0 12px'},TYPES[t].role),field('name','Name',r.name,TYPES[t].label)];
+    if(t==='googleSheets'){kids.push(field('spreadsheetId','Spreadsheet ID or URL',r.spreadsheetId,'Paste the Sheet’s URL or ID','The long code in the URL between /d/ and /edit.'));kids.push(field('tab','Tab name',r.tab||'Records','Records','Header row in A1:M1: '+FIELDS.join(', ')))}
+    if(t==='googleDrive')kids.push(field('folderId','Only search this folder (optional)',r.folderId,'Folder URL or ID','Leave empty to search all of Drive.'));
+    if(t==='gmail'){
+      const names=gmailServers(),sel=h('select',{},(names.length?names:['Gmail']).map(n=>h('option',{value:n},n)));
+      if(r.server&&![...sel.options].some(o=>o.value===r.server))sel.append(h('option',{value:r.server},r.server));
+      sel.value=r.server||sel.options[0].value;F.server=sel;
+      const acct=h('span',{class:'sub',style:'font-size:12px'},account?'Account: '+account:'');
+      const chk=h('button',{class:'btn sm',type:'button',onclick:async()=>{
+        acct.textContent='Checking…';
+        try{const a=await identifyGmail(sel.value);if(a){account=a;acct.textContent='Account: '+a;if(F.name&&(!F.name.value||/^Gmail/.test(F.name.value)))F.name.value='Gmail · '+a}else acct.textContent='Could not tell (no sent mail yet). You can still use it.'}
+        catch(e){acct.textContent=friendly(e)}}},'Check which account');
+      kids.push(h('div',{class:'f'},h('label',{},'Gmail connector'),sel,h('span',{class:'sub',style:'font-size:12px'},'Each Gmail account you connect in Claude appears here as its own connector. Only connectors declared for this app are listed.'),h('div',{style:'display:flex;gap:8px;align-items:center'},chk,acct)));
+      kids.push(field('query','Limit to (optional Gmail search)',r.query,'newer_than:1y','Added to every search, for example newer_than:1y or label:bills.'));
+    }
+    if(t==='localFolder')kids.push(field('path','Folder path',r.path,'~/Documents/Taxes','Spotlight searches inside this folder.'));
+    box.replaceChildren(...kids);
+  };
+  typeSel.onchange=draw;draw();
+  const ov=h('div',{class:'ov',onclick:e=>{if(e.target===ov)ov.remove()}},h('div',{class:'modal'},h('h2',{},isNew?'Add a connection':'Edit connection'),
+    h('div',{class:'f'},h('label',{},'Type'),typeSel),box,err,
+    h('p',{class:'sub',style:'font-size:12px'},'No password is needed here. Google sign-in is managed in Claude (Settings → Connectors).'),
+    h('div',{class:'acts'},h('span',{class:'sp'}),h('button',{class:'btn',onclick:()=>ov.remove()},'Cancel'),
+      h('button',{class:'btn pri',onclick:async()=>{
+        const t=typeSel.value,v=k=>F[k]?String(F[k].value).trim():'';
+        const out={id:r.id,type:t,name:v('name')||TYPES[t].label,enabled:r.enabled!==false};
+        if(t==='googleSheets'){out.spreadsheetId=idFrom(v('spreadsheetId'));out.tab=v('tab')||'Records';if(!validId(out.spreadsheetId)){err.textContent='That does not look like a Sheet ID or URL.';return}}
+        if(t==='googleDrive'){out.folderId=idFrom(v('folderId'));if(out.folderId&&!/^[A-Za-z0-9_-]{10,}$/.test(out.folderId)){err.textContent='That does not look like a folder ID or URL.';return}}
+        if(t==='gmail'){out.query=v('query');out.server=F.server.value;out.account=account;if(!/^[A-Za-z0-9 _.-]{1,60}$/.test(out.server)){err.textContent='Pick a Gmail connector.';return}}
+        if(t==='localFolder'){out.path=v('path');if(!expand(out.path)||out.path.startsWith('-')){err.textContent='Enter a full path like ~/Documents/Taxes.';return}
+          if(desktop?.fs){const st=await desktop.fs.stat(expand(out.path)).catch(()=>null);if(!st?.isDirectory){err.textContent='That folder was not found on this Mac.';return}}}
+        S.connections??=[];const i=S.connections.findIndex(x=>x.id===r.id);if(i>=0)S.connections[i]=out;else S.connections.push(out);
+        delete connTest[out.id];ov.remove();await save();toast(isNew?'Connection added':'Connection updated');
+        if(t==='googleSheets')sync(true);else if(t==='localFolder'&&desktop?.fs)checkLocals();else testConn(out);
+      }},'Save'))));
+  document.body.append(ov);
+}
+async function toggleConn(c){c.enabled=c.enabled===false;delete connTest[c.id];await save();if(c.type==='googleSheets'&&c.enabled)sync(true)}
+async function removeConn(c){S.connections=S.connections.filter(x=>x.id!==c.id);delete connTest[c.id];armedDel=null;await save();toast('Connection removed. Nothing was deleted from Google or your Mac.')}
+function viewConnections(){
+  if(mcp&&!mcpServers.length)refreshServers();
+  if(desktop?.fs&&Date.now()-localCheckedAt>3e4)checkLocals();
+  const list=S.connections||[];
+  const w=h('div',{},head('Connections','Everything this app reads from or syncs with. Removing one only stops the app using it.',h('button',{class:'btn pri',onclick:()=>openConn()},'+ Add connection')));
+  const card=h('div',{class:'card'});
+  if(!list.length)card.append(empty('No connections yet. Add Google Sheets to sync your records, or a folder to search.'));
+  for(const c of list){
+    const[tn,lab]=statusOf(c);const t=TYPES[c.type];
+    card.append(h('div',{class:'row'},
+      h('span',{class:'src'},t.short),
+      h('div',{class:'t'},h('b',{},c.name||t.label),h('span',{},connDetail(c))),
+      h('span',{class:'chip '+tn,style:'min-width:0'},lab),
+      c.type==='googleSheets'&&validId(c.spreadsheetId)?h('a',{class:'btn sm',href:'https://docs.google.com/spreadsheets/d/'+String(c.spreadsheetId).trim()+'/edit',target:'_blank',rel:'noopener',style:'text-decoration:none'},'Open'):null,
+      c.type==='gmail'&&mcp&&c.enabled!==false?h('button',{class:'btn sm pri',onclick:()=>scanGmail()},'Find bills & stubs'):null,
+      h('button',{class:'btn sm',onclick:()=>testConn(c)},c.type==='googleSheets'?'Sync now':'Test'),
+      h('button',{class:'btn sm',onclick:()=>toggleConn(c)},c.enabled===false?'Turn on':'Turn off'),
+      h('button',{class:'btn sm',onclick:()=>openConn(c)},'Edit'),
+      h('button',{class:'btn sm danger',onclick:e=>{if(armedDel===c.id){removeConn(c)}else{armedDel=c.id;e.target.textContent='Confirm remove';setTimeout(()=>{if(armedDel===c.id){armedDel=null;softRender()}},4000)}}},armedDel===c.id?'Confirm remove':'Remove')));
+  }
+  w.append(card);
+  const have=new Set(list.filter(c=>c.type==='localFolder').map(c=>expand(c.path)));
+  const found=cloud.filter(c=>!have.has(c.path));
+  if(desktop?.fs&&found.length)w.append(h('div',{class:'card'},h('h3',{},'Detected on this Mac'),found.map(c=>h('div',{class:'row'},
+    h('span',{class:'src'},'Folder'),h('div',{class:'t'},h('b',{},c.kind+' (synced folder)'),h('span',{},c.path.replace(home,'~'))),
+    h('button',{class:'btn sm',onclick:async()=>{S.connections.push({id:uid(),type:'localFolder',name:c.kind+' (synced folder)',enabled:true,path:c.path.replace(home,'~')});await save();toast('Added')}},'Add')))));
+  w.append(h('div',{class:'card'},h('div',{class:'kv'},h('b',{},'Other services'),h('p',{style:'margin:2px 0 0'},'Dropbox, OneDrive and iCloud work today if their folder is synced to this Mac: add it as a Mac folder. Direct connections to them are not built yet.'))));
+  return w;
+}
+/* ---------- views ---------- */
+let needGate=false,gateMsg='',instSt='unavailable',searchTok=0,started=false;
+const NAV=[['home','Home'],['docs','IDs & policies'],['bills','Home bills'],['pay','Paychecks'],['search','Search'],['connections','Connections'],['settings','Settings']];
+const head=(title,subtitle,...acts)=>h('div',{class:'top'},h('div',{},h('h1',{},title),subtitle&&h('div',{class:'sub'},subtitle)),h('div',{style:'display:flex;gap:8px;flex-wrap:wrap'},acts));
+const empty=t=>h('div',{class:'empty'},t);
+function itemRow(r,d){
+  const k=r.kind;
+  return h('div',{class:'row'},
+    h('span',{class:'chip '+tone(d,k)},when(d,k)),
+    h('div',{class:'t'},h('b',{},r.title,r.sample?' (sample)':''),h('span',{},[r.category,k==='bill'?RECUR[r.recur]:null,fmtDate(r.date)].filter(Boolean).join(' · '))),
+    k==='bill'&&r.amount!==''?h('span',{class:'amt'},money(r.amount)):null,
+    fileBtn(r),
+    k==='bill'?h('button',{class:'btn sm',onclick:()=>markPaid(r)},'Mark paid'):null,
+    h('button',{class:'btn sm',onclick:()=>openForm(k,r)},k==='expiry'?'Renew / edit':'Edit'));
+}
+function banner(text,...btns){return h('div',{class:'banner'},h('span',{},text),h('span',{style:'display:flex;gap:8px'},btns))}
+function banners(){
+  const b=[];
+  if(!desktop?.fs){
+    const ib=instSt==='available'?h('button',{class:'btn sm',onclick:async()=>{const s=await desktop.install.request();toast(s==='installed'?'Installing the app…':'Not installed')}},'Install as Mac app'):instSt==='installed'&&desktop?.install?.open?h('button',{class:'btn sm',onclick:()=>desktop.install.open()},'Open the app'):null;
+    b.push(banner('Preview mode: records are kept in this browser and sync with your Google Sheet. The installed Mac app also saves to a folder on your Mac and searches your local files.',ib));
+  }
+  if(blocked)b.push(banner('Your data file exists but could not be read, so saving is paused to protect it. Check the file in Settings → Where your data lives.'));
+  if(mcp&&syncState.status==='err')b.push(banner(syncState.msg,h('button',{class:'btn sm',onclick:()=>sync(true)},'Retry sync')));
+  if(desktop?.fs&&S.records.length&&(perms.notifications!=='granted'||perms['menu-bar']!=='granted'))
+    b.push(banner('Turn on alerts to get a notification and a menu bar count before anything expires.',h('button',{class:'btn sm',onclick:async()=>{try{await desktop.permissions.request(['notifications','menu-bar']);await refreshPerms();await checkAlerts();render()}catch(e){toast(e.message)}}},'Enable alerts')));
+  return b;
+}
+function viewHome(){
+  const att=attention();const yr=String(new Date().getFullYear());
+  const exp=att.filter(a=>a.r.kind==='expiry'),due=att.filter(a=>a.r.kind==='bill');
+  const monthly=recs('bill').filter(r=>!r.paid&&r.recur==='monthly').reduce((s,r)=>s+(+r.amount||0),0);
+  const net=recs('pay').filter(r=>r.date.startsWith(yr)).reduce((s,r)=>s+(+r.net||0),0);
+  const tile=(k,v,s)=>h('div',{class:'tile'},h('div',{class:'k'},k),h('div',{class:'v'},v),h('div',{class:'s'},s));
+  const wrap=h('div',{},head('Today',new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'}),
+    h('button',{class:'btn',onclick:()=>openForm('bill')},'+ Bill'),h('button',{class:'btn',onclick:()=>openForm('pay')},'+ Paycheck'),h('button',{class:'btn pri',onclick:()=>openForm('expiry')},'+ ID or policy')));
+  wrap.append(h('div',{class:'tiles'},
+    tile('Expiring in 90 days',exp.length,exp.length?`Next: ${exp[0].r.title}`:'All clear'),
+    tile('Bills due in 14 days',due.length,due.length?money(due.reduce((s,a)=>s+(+a.r.amount||0),0))+' total':'Nothing due'),
+    tile('Monthly home bills',money(monthly),`${recs('bill').filter(r=>!r.paid&&r.recur==='monthly').length} recurring`),
+    tile(`Net pay ${yr}`,money(net),`${recs('pay').filter(r=>r.date.startsWith(yr)).length} paychecks logged`)));
+  if(!S.records.length){
+    wrap.append(h('div',{class:'card'},h('h3',{},'Start here'),h('div',{class:'empty'},
+      h('p',{},'Add the things that expire or repeat, and this page becomes your daily check. Begin with a passport, your car insurance, or this month’s mortgage bill.'),
+      h('div',{style:'display:flex;gap:8px;justify-content:center;flex-wrap:wrap'},
+        h('button',{class:'btn pri',onclick:()=>openForm('expiry',null,{title:'Passport',category:'Passport'})},'Add passport'),
+        h('button',{class:'btn',onclick:()=>openForm('expiry',null,{title:'Car insurance',category:'Car insurance'})},'Add car insurance'),
+        h('button',{class:'btn',onclick:()=>openForm('bill',null,{title:'Mortgage',category:'Mortgage'})},'Add mortgage'),
+        h('button',{class:'btn',onclick:()=>{loadSample()}},'Load sample data')))));
+    return wrap;
+  }
+  wrap.append(h('div',{class:'card'},h('h3',{},'Needs attention'),att.length?att.map(a=>itemRow(a.r,a.d)):empty('Nothing expires or comes due soon. Nice.')));
+  return wrap;
+}
+function viewDocs(){
+  const groups=['All','IDs','Car','Home','Other'];
+  const list=recs('expiry').filter(r=>filter==='All'||groupOf(r.category)===filter).sort((a,b)=>a.date.localeCompare(b.date));
+  return h('div',{},head('IDs & policies','Passports, licenses, insurance, registration: anything with an expiry date.',h('button',{class:'btn pri',onclick:()=>openForm('expiry')},'+ Add')),
+    h('div',{class:'pills'},groups.map(g=>h('button',{class:'pill'+(filter===g?' on':''),onclick:()=>{filter=g;render()}},g))),
+    h('div',{class:'card'},list.length?list.map(r=>itemRow(r,daysLeft(r.date))):empty('Nothing here yet. Add your passport, license or car insurance.')));
+}
+function viewBills(){
+  const open=recs('bill').filter(r=>!r.paid).sort((a,b)=>a.date.localeCompare(b.date));
+  const paid=recs('bill').filter(r=>r.paid).sort((a,b)=>b.date.localeCompare(a.date));
+  const monthly=open.filter(r=>r.recur==='monthly').reduce((s,r)=>s+(+r.amount||0),0);
+  const w=h('div',{},head('Home bills',`Recurring monthly total ${money(monthly)}`,h('button',{class:'btn pri',onclick:()=>openForm('bill')},'+ Add bill')),
+    h('div',{class:'card'},open.length?open.map(r=>itemRow(r,daysLeft(r.date))):empty('No bills yet. Add your mortgage, utilities, HOA and property tax.')));
+  if(paid.length)w.append(h('div',{class:'card'},h('h3',{},'Paid one-time bills'),paid.map(r=>h('div',{class:'row'},h('div',{class:'t'},h('b',{},r.title),h('span',{},`${r.category||''} · paid ${fmtDate(r.lastPaid)}`)),h('span',{class:'amt'},money(r.amount)),h('button',{class:'btn sm',onclick:()=>openForm('bill',r)},'Edit')))));
+  return w;
+}
+function viewPay(){
+  const all=recs('pay').sort((a,b)=>b.date.localeCompare(a.date));
+  const years=[...new Set(all.map(r=>r.date.slice(0,4)))];
+  const w=h('div',{},head('Paychecks','Every paycheck in one place, with year totals.',h('button',{class:'btn pri',onclick:()=>openForm('pay')},'+ Add paycheck')));
+  if(!all.length)w.append(h('div',{class:'card'},empty('No paychecks logged yet. Add one, or export your pay stubs into a folder and link each file.')));
+  for(const y of years){
+    const rows=all.filter(r=>r.date.startsWith(y));const sum=k=>rows.reduce((s,r)=>s+(+r[k]||0),0);
+    w.append(h('div',{class:'card'},h('h3',{},h('span',{},y),h('span',{style:'font-weight:500;color:var(--mute)'},`${rows.length} paychecks · gross ${money(sum('gross'))} · net ${money(sum('net'))}`)),
+      h('table',{},h('thead',{},h('tr',{},h('th',{},'Date'),h('th',{},'Employer'),h('th',{class:'r'},'Gross'),h('th',{class:'r'},'Net'),h('th',{},''))),
+        h('tbody',{},rows.map(r=>h('tr',{},h('td',{},fmtDate(r.date)),h('td',{},r.title,r.sample?' (sample)':''),h('td',{class:'r'},money(r.gross)),h('td',{class:'r'},money(r.net)),
+          h('td',{class:'r'},fileBtn(r),' ',h('button',{class:'btn sm',onclick:()=>openForm('pay',r)},'Edit'))))))));
+  }
+  return w;
+}
+async function mdfind(q,dirs){
+  return new Promise(res=>{
+    const args=[];for(const d of dirs)args.push('-onlyin',d);args.push(q.replace(/^-+/,''));
+    let out='';const p=desktop.childProcess.spawn('mdfind',args);
+    p.stdout.on('data',c=>out+=c);p.on('close',()=>res(out.split('\n').filter(Boolean)));p.on('error',()=>res([]));
+  });
+}
+async function runSearch(q){
+  searchQ=q;const tok=++searchTok;
+  if(!q.trim()){searchRes=null;render();return}
+  const n=q.toLowerCase(),drives=mcp?conns('googleDrive'):[],dirs=desktop?.fs?localDirs():[],gm=mcp?conns('gmail'):[];
+  const res=searchRes={mine:S.records.filter(r=>[r.title,r.category,r.notes,r.file].join(' ').toLowerCase().includes(n)),files:dirs.length?null:[],drive:drives.length?null:undefined,gmail:gm.length?null:undefined};render();
+  const jobs=[];
+  if(dirs.length)jobs.push((async()=>{
+    let files=await mdfind(q,dirs);
+    files=[...new Set(files)].filter(p=>!/\/\.|node_modules/.test(p)&&(!/\/Library\//.test(p)||/CloudStorage|Mobile Documents/.test(p))).slice(0,80);
+    if(tok===searchTok){res.files=files;render()}})());
+  if(drives.length)jobs.push((async()=>{
+    const all=[];let err=null;
+    for(const c of drives){try{all.push(...await driveSearch(q,c))}catch(e){err=friendly(e)}}
+    const seen=new Set(),uniq=all.filter(f=>!seen.has(f.id)&&seen.add(f.id));
+    res.drive=uniq.length||!err?uniq:{err};if(tok===searchTok)render()})());
+  if(gm.length)jobs.push((async()=>{res.gmail=await gmailAll(q,gm);if(tok===searchTok)render()})());
+  await Promise.all(jobs);
+}
+function trackChooser(path,title){
+  const base=title||path.split('/').pop().replace(/\.[^.]+$/,'');
+  const pick=k=>{ov.remove();openForm(k,null,{title:k==='pay'?'':base,file:path})};
+  const ov=h('div',{class:'ov',onclick:e=>{if(e.target===ov)ov.remove()}},h('div',{class:'modal'},h('h2',{},'Track this file as…'),h('p',{class:'sub'},base),
+    h('div',{style:'display:flex;gap:8px;flex-wrap:wrap;margin-top:14px'},
+      h('button',{class:'btn pri',onclick:()=>pick('expiry')},'ID or policy (has an expiry)'),h('button',{class:'btn',onclick:()=>pick('bill')},'Bill'),h('button',{class:'btn',onclick:()=>pick('pay')},'Paycheck'))));
+  document.body.append(ov);
+}
+function viewSearch(){
+  const input=h('input',{type:'search',placeholder:'Search records, and files on your Mac, Google Drive and Dropbox folders…',value:searchQ,onkeydown:e=>{if(e.key==='Enter')runSearch(e.target.value)}});
+  const w=h('div',{},head('Search','One box for your tracked items and the files on this Mac and in your synced cloud folders.'),h('div',{class:'sbox'},input,h('button',{class:'btn pri',onclick:()=>runSearch(input.value)},'Search')));
+  if(!searchRes){w.append(empty('Type a name, policy number or word inside a document, then press Return.'));return w}
+  if(searchRes.scan)w.append(h('div',{class:'banner info'},h('span',{},'Emails from the last 90 days that look like bills, statements, pay stubs or renewals. Open one to read it in Gmail, or Track… to save it as a record. Only subjects and senders were read.')));
+  if(!searchRes.scan)w.append(h('div',{class:'card'},h('h3',{},`Tracked items (${searchRes.mine.length})`),searchRes.mine.length?searchRes.mine.map(r=>h('div',{class:'row'},
+    h('span',{class:'src'},{expiry:'ID / policy',bill:'Bill',pay:'Paycheck'}[r.kind]),h('div',{class:'t'},h('b',{},r.title),h('span',{},[r.category,fmtDate(r.date)].filter(Boolean).join(' · '))),fileBtn(r),h('button',{class:'btn sm',onclick:()=>openForm(r.kind,r)},'Edit'))):empty('No tracked items match.')));
+  if(!searchRes.scan)w.append(h('div',{class:'card'},h('h3',{},searchRes.files?`Files (${searchRes.files.length}${searchRes.files.length>=80?'+':''})`:'Files'),
+    !desktop?.fs?empty('File search works in the Mac app.'):searchRes.files===null?empty('Searching your Mac…'):searchRes.files.length?searchRes.files.map(p=>h('div',{class:'row'},
+      h('span',{class:'src'},srcOf(p)),h('div',{class:'t'},h('b',{},p.split('/').pop()),h('span',{class:'path',style:'display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'},p.replace(home,'~'))),
+      h('button',{class:'btn sm',onclick:()=>openFile(p)},'Open'),h('button',{class:'btn sm',onclick:()=>desktop.shell.showItemInFolder(p).catch(()=>{})},'Show'),h('button',{class:'btn sm',onclick:()=>trackChooser(p)},'Track…'))):empty('No files matched.')));
+  if(searchRes.drive!==undefined){
+    const d=searchRes.drive;const list=Array.isArray(d)?d:null;
+    w.append(h('div',{class:'card'},h('h3',{},list?`Google Drive (${list.length}${list.length>=25?'+':''})`:'Google Drive'),
+      d===null?empty('Searching Google Drive…'):d.err?empty(d.err):list.length?list.map(f=>h('div',{class:'row'},
+        h('span',{class:'src'},'Drive'),h('div',{class:'t'},h('b',{},String(f.title||'Untitled')),h('span',{},[f.mimeType?String(f.mimeType).split('/').pop().replace('vnd.google-apps.','Google '):'',f.modifiedTime?'modified '+fmtDate(String(f.modifiedTime).slice(0,10)):''].filter(Boolean).join(' · '))),
+        isUrl(f.viewUrl)?h('a',{class:'btn sm',href:f.viewUrl,target:'_blank',rel:'noopener',style:'text-decoration:none'},'Open'):null,
+        isUrl(f.viewUrl)?h('button',{class:'btn sm',onclick:()=>trackChooser(f.viewUrl,String(f.title||'').replace(/\.[^.]+$/,''))},'Track…'):null)):empty('No Drive files matched.')));
+  }
+  if(searchRes.gmail!==undefined){
+    const g=searchRes.gmail;const list=Array.isArray(g)?g:null;
+    w.append(h('div',{class:'card'},h('h3',{},list?`Gmail (${list.length}${list.length>=15?'+':''})`:'Gmail'),
+      g===null?empty('Searching Gmail…'):g.err?empty(g.err):list.length?list.map(({t,c})=>{
+        const m=(t.messages&&t.messages[0])||t,subj=String(m.subject||t.subject||'(no subject)'),from=String(m.sender||t.sender||''),link=gmailLink(t.id,c.account);
+        return h('div',{class:'row'},h('span',{class:'src'},'Mail'),h('div',{class:'t'},h('b',{},subj),h('span',{},from+(conns('gmail').length>1?' · to '+(c.account||c.name||c.server):''))),
+          link?h('a',{class:'btn sm',href:link,target:'_blank',rel:'noopener',style:'text-decoration:none'},'Open'):null,
+          link?h('button',{class:'btn sm',onclick:()=>trackChooser(link,subj)},'Track…'):null)}):empty('No emails matched.')));
+  }
+  return w;
+}
+const csvCell=v=>{let s=String(v??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
+async function exportCsv(){
+  const rows=[['Type','Name','Category','Date','Amount or net','Gross','Repeats','File','Notes']];
+  for(const r of S.records)rows.push([{expiry:'Expiry',bill:'Bill',pay:'Paycheck'}[r.kind],r.title,r.category,r.date,r.kind==='pay'?r.net:r.amount,r.gross,r.kind==='bill'?RECUR[r.recur]:'',r.file,r.notes]);
+  try{await desktop.fs.writeFile(dir+'/lifeadmin-export.csv',rows.map(r=>r.map(csvCell).join(',')).join('\n'),'utf8');toast('Exported lifeadmin-export.csv to your data folder')}catch(e){toast("Couldn't export: "+e.message)}
+}
+async function useDir(nd){
+  try{
+    await desktop.fs.mkdir(nd,{recursive:true});const p=nd+'/'+DATA;
+    if(await desktop.fs.exists(p)){S=Object.assign({records:[],notified:{}},JSON.parse(await desktop.fs.readFile(p,'utf8')));fixS();toast('Found existing Life Admin data there and loaded it. Your previous file is untouched.')}
+    else await desktop.fs.writeFile(p,JSON.stringify(S,null,1),'utf8');
+    dir=nd;blocked=false;await desktop.fs.writeFile('~/.lifeadmin.json',JSON.stringify({dir}),'utf8');refreshBadges();render();
+  }catch(e){toast("Couldn't switch folder: "+e.message)}
+}
+async function useCloud(c){const root=await desktop.fs.exists(c.path+'/My Drive')?c.path+'/My Drive':c.path;useDir(root+'/LifeAdmin')}
+function loadSample(){
+  const t=today();const d=n=>iso(new Date(t.getFullYear(),t.getMonth(),t.getDate()+n));
+  const add=o=>S.records.push(Object.assign({id:uid(),sample:true,amount:'',recur:'monthly',gross:'',net:'',file:'',notes:''},o));
+  add({kind:'expiry',title:'Passport',category:'Passport',date:d(142)});add({kind:'expiry',title:'Driver license',category:'Driver license',date:d(26)});
+  add({kind:'expiry',title:'Auto insurance',category:'Car insurance',date:d(9)});add({kind:'expiry',title:'Car registration',category:'Car registration',date:d(210)});
+  add({kind:'bill',title:'Mortgage',category:'Mortgage',date:d(5),amount:'2450'});add({kind:'bill',title:'Electric',category:'Electric',date:d(12),amount:'118.40'});add({kind:'bill',title:'Internet',category:'Internet',date:d(20),amount:'65'});
+  for(let i=0;i<4;i++)add({kind:'pay',title:'Acme Corp',category:'',date:d(-14*i-3),gross:'3200',net:'2315.60'});
+  save();toast('Sample data loaded. Edit or clear it any time in Settings.');
+}
+function viewSettings(){
+  const w=h('div',{},head('Settings'));
+  w.append(h('div',{class:'card'},h('h3',{},'Where your data lives'),
+    h('div',{class:'kv'},h('b',{},desktop?.fs?dir.replace(home,'~'):'This browser only'),h('p',{},desktop?.fs?`Your records are one file, ${DATA}, in this folder. A backup copy is kept next to it on every save.`:'Install the Mac app to save records to a folder on your Mac.')),
+    desktop?.fs?h('div',{class:'kv'},h('b',{},'Make it available anywhere'),h('p',{},cloud.length?'Store your data folder inside a synced folder. Google Drive for desktop or Dropbox then keeps it backed up and reachable from your phone and the web.':'No synced cloud folder found on this Mac. That is fine: your records already sync through Google Sheets below.'),
+      h('div',{style:'display:flex;gap:8px;flex-wrap:wrap'},cloud.map(c=>h('button',{class:'btn sm',onclick:()=>useCloud(c)},`Store in ${c.kind}`)),dir!=='~/LifeAdmin'?h('button',{class:'btn sm',onclick:()=>useDir('~/LifeAdmin')},'Back to ~/LifeAdmin'):null)):null,
+    desktop?.fs?h('div',{class:'kv'},h('b',{},'Open in Google Sheets'),h('p',{},'Export all records as a CSV into your data folder. If that folder is in Google Drive, open the file with Google Sheets from the Drive website or your phone.'),h('button',{class:'btn sm',onclick:exportCsv},'Export CSV')):null));
+  w.append(h('div',{class:'card'},h('h3',{},'Alerts'),h('div',{class:'kv'},h('p',{},'Notifications fire at 90, 30, 7 days and on the day for IDs and policies, and 7, 3 days and the day for bills. Alerts only run while the app is open, so keep it in the Dock or menu bar.'),
+    h('div',{},'Notifications: ',h('b',{},perms.notifications==='granted'?'on':'off'),' · Menu bar count: ',h('b',{},perms['menu-bar']==='granted'?'on':'off')),
+    desktop?.fs&&(perms.notifications!=='granted'||perms['menu-bar']!=='granted')?h('div',{style:'margin-top:8px'},h('button',{class:'btn sm',onclick:async()=>{try{await desktop.permissions.request(['notifications','menu-bar']);await refreshPerms();await checkAlerts();render()}catch(e){toast(e.message)}}},'Enable alerts')):null)));
+  const hasSample=S.records.some(r=>r.sample);
+  w.append(h('div',{class:'card'},h('h3',{},'Sample data'),h('div',{class:'kv'},hasSample?h('button',{class:'btn sm danger',onclick:()=>{S.records=S.records.filter(r=>!r.sample);save();toast('Sample data cleared')}},'Clear sample data'):h('button',{class:'btn sm',onclick:loadSample},'Load sample data'))));
+  w.append(h('div',{class:'card'},h('h3',{},'Not built yet'),h('div',{class:'kv'},h('p',{},'Filling in amounts and due dates automatically from the contents of emails is not built yet. Gmail search finds the emails; you add the details.'))));
+  return w;
+}
+const VIEWS={home:viewHome,docs:viewDocs,bills:viewBills,pay:viewPay,search:viewSearch,connections:viewConnections,settings:viewSettings};
+function render(){
+  const n=attention().length;
+  $('#navlinks').replaceChildren(...NAV.map(([k,l])=>h('button',{class:'nl'+(tab===k?' on':''),onclick:()=>{tab=k;render()}},l,k==='home'&&n?h('span',{class:'n'},n):k==='connections'&&syncState.status==='err'?h('span',{class:'n'},'!'):null)));
+  $('#navfoot').textContent=footText();
+  if(needGate){
+    $('#main').replaceChildren(h('div',{class:'gate'},h('h1',{},'Welcome to Life Admin'),
+      h('p',{},gateMsg||'To keep your records in a folder on this Mac and search your files, the app needs permission to read and write files. Nothing leaves your computer except through a folder you choose, like Google Drive.'),
+      gateMsg?null:h('button',{class:'btn pri',onclick:async()=>{try{await desktop.permissions.request(['full-access'])}catch(e){toast(e.message)}await start()}},'Allow file access')));
+    return;
+  }
+  $('#main').replaceChildren(...banners(),VIEWS[tab]());
+}
+async function detectCloud(){
+  const out=[];const base=home+'/Library/CloudStorage';
+  try{for(const e of await desktop.fs.readdir(base)){const kind=/GoogleDrive/i.test(e.name)?'Google Drive':/Dropbox/i.test(e.name)?'Dropbox':/OneDrive/i.test(e.name)?'OneDrive':null;if(kind&&(e.isDirectory||e.isSymbolicLink))out.push({kind,path:base+'/'+e.name})}}catch{}
+  const ic=home+'/Library/Mobile Documents/com~apple~CloudDocs';
+  try{if(await desktop.fs.exists(ic))out.push({kind:'iCloud Drive',path:ic})}catch{}
+  try{if(!out.some(c=>c.kind==='Dropbox')&&await desktop.fs.exists(home+'/Dropbox'))out.push({kind:'Dropbox',path:home+'/Dropbox'})}catch{}
+  return out;
+}
+function drawIcon(){
+  const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');
+  x.fillStyle='#1f6f5c';x.beginPath();x.roundRect(0,0,256,256,56);x.fill();
+  x.fillStyle='#fff';x.beginPath();x.roundRect(66,44,124,168,16);x.fill();
+  x.strokeStyle='#1f6f5c';x.lineWidth=14;x.lineCap='round';x.lineJoin='round';x.beginPath();x.moveTo(98,132);x.lineTo(124,158);x.lineTo(164,104);x.stroke();
+  return c.toDataURL('image/png');
+}
+async function start(){
+  if(desktop?.fs){
+    await refreshPerms();
+    if(perms['full-access']!=='granted'){needGate=true;gateMsg=perms['full-access']==='unavailable'?'This app needs file access, which is not available in this window. Open it from its own installed app window.':perms['full-access']==='denied'?'File access was declined. Turn it on in the app’s Permissions dialog to continue.':'';render();return}
+    needGate=false;
+    try{home=await desktop.os.homedir();cloud=await detectCloud()}catch(e){console.error(e)}
+  }
+  await loadData();await seedConnections();render();initSync();
+  if(desktop?.fs&&!started){started=true;await checkAlerts();setInterval(checkAlerts,36e5)}
+}
+async function init(){
+  try{desktop=await claude.use('desktop')}catch{desktop=null}
+  try{instSt=desktop?.install?await desktop.install.state():'unavailable'}catch{}
+  if(desktop?.fs){
+    document.body.classList.add('desk');
+    desktop.app.dock.setIcon(drawIcon()).catch(console.error);
+    desktop.window.setOptions({titleBarStyle:'hiddenInset',dragHeight:36,width:1080,height:760,minWidth:760,minHeight:520}).catch(console.error);
+  }
+  await loadCfg();
+  mcpP=(async()=>{try{return await claude.use('mcp')}catch{return null}})();
+  render();await start();
+}
+init();
+</script>
+</body>
+</html>
