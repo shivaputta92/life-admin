@@ -106,4 +106,4 @@ MIT
 
 ## Scan my folders
 
-On the Add tab, **Scan folders** searches the Mac folders listed in Connections for passports, licenses, visas, insurance, pay stubs and bills. You tick the files you want, and each one is copied to Google Drive and added as a record with the dates Claude reads from it (page 1 of a PDF is read on the Mac with `sips`, so nothing extra is downloaded). Files with SSN or tax in the path are skipped, and files already backed up are not offered again. Test: `python3 tests/scan_test.py`.
+On the Add tab, **Scan folders** searches the Mac folders listed in Connections for passports, licenses, visas, insurance, pay stubs and bills. You tick the files you want, and each one is copied to Google Drive and added as a record with the dates Claude reads from it (page 1 of a PDF is read on the Mac with `sips`, so nothing extra is downloaded). Nothing is skipped, so SSN and tax papers are included (untick any you do not want). Documents with no expiry go to a **Vault** tab, with full numbers shown. Files already backed up are not offered again. Test: `python3 tests/scan_test.py`.

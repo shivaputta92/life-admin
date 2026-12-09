@@ -55,14 +55,17 @@ async def main():
         await pg.click("button:text-is('Scan folders')"); await pg.wait_for_timeout(600)
         t = await pg.inner_text("#main")
         assert "Mom_Passport.pdf" in t and "geico policy.pdf" in t, t
-        assert "tax return" not in t and "ssn card" not in t and "IMG_1" not in t, t
-        await pg.click("button:has-text('Back up 2 selected')"); await pg.wait_for_timeout(1500)
+        assert "tax return" in t and "ssn card" in t and "IMG_1" not in t, t
+        await pg.click("button:has-text('Back up 4 selected')"); await pg.wait_for_timeout(1500)
         t = await pg.inner_text("#main")
-        assert "Copied 2 to Drive. Added 1 records" in t and "1 saved to Drive only" in t, t
+        assert "Copied 4 to Drive. Added 1 records" in t and "3 filed in the Vault" in t, t
         assert [c for c in await pg.evaluate("window.__calls") if c[1] == "create_file" and c[2].get("parentId") == "fold1"]
         await pg.wait_for_timeout(3500)
         sheet = await pg.evaluate("window.__sheet")
         assert any(r[2] == "Passport: Mom (India)" and r[4] == "2034-05-09" and "drive.google.com" in r[9] for r in sheet), sheet
+        await pg.click(".nl:has-text('Vault')"); vt = await pg.inner_text("#main")
+        assert "ssn card" in vt.lower() or "Policy" in vt, vt
+        await pg.click(".nl:has-text('Add')")
         await pg.click("button:text-is('Scan again')"); await pg.wait_for_timeout(500)
         assert "Nothing new found" in await pg.inner_text("#main")
         assert not errors, errors

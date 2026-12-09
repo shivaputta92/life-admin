@@ -278,7 +278,7 @@ async function sync(manual){
     const sheetRecs=[],seen=new Set();
     for(const row of rows){
       const o={};FIELDS.forEach((f,i)=>o[f]=row[i]??'');
-      if(!['expiry','bill','pay'].includes(String(o.kind).trim())||!String(o.title).trim())continue;
+      if(!['expiry','bill','pay','doc'].includes(String(o.kind).trim())||!String(o.title).trim())continue;
       o.kind=String(o.kind).trim();o.paid=/^(true|yes|1|y)$/i.test(String(o.paid).trim());
       o.id=String(o.id).trim()||uid();if(seen.has(o.id))continue;seen.add(o.id);
       sheetRecs.push(normRec(o));
@@ -569,7 +569,7 @@ function viewConnections(){
 }
 /* ---------- views ---------- */
 let needGate=false,gateMsg='',instSt='unavailable',searchTok=0,started=false;
-const NAV=[['home','Home'],['add','Add'],['docs','IDs & policies'],['bills','Home bills'],['pay','Paychecks'],['search','Search'],['connections','Connections'],['settings','Settings']];
+const NAV=[['home','Home'],['add','Add'],['docs','IDs & policies'],['bills','Home bills'],['pay','Paychecks'],['vault','Vault'],['search','Search'],['connections','Connections'],['settings','Settings']];
 const head=(title,subtitle,...acts)=>h('div',{class:'top'},h('div',{},h('h1',{},title),subtitle&&h('div',{class:'sub'},subtitle)),h('div',{style:'display:flex;gap:8px;flex-wrap:wrap'},acts));
 const empty=t=>h('div',{class:'empty'},t);
 function itemRow(r,d){
@@ -766,14 +766,14 @@ async function pdfPages(file){
 function extractPrompt(name,fileName,text){
   return `You read a personal document and extract details for a life-admin tracker. Today is ${iso(today())}.
 Reply with ONLY one JSON object, no prose, with these keys:
-kind: "expiry" for IDs, insurance policies, registrations and anything that ends on a date; "bill" for a bill or invoice with a due date; "pay" for a pay stub or paycheck.
+kind: "doc" for a document with no expiry or due date (Social Security card, birth or marriage certificate, tax return, W-2, approval notice, benefits form, school record, anything else worth keeping); "expiry" for IDs, insurance policies, registrations and anything that ends on a date; "bill" for a bill or invoice with a due date; "pay" for a pay stub or paycheck.
 title: short human name, like "Car insurance (Allstate)".
-category: for expiry one of ${JSON.stringify(EXP_CATS)}; for bill one of ${JSON.stringify(BILL_CATS)}; for pay use "".
+category: for expiry one of ${JSON.stringify(EXP_CATS)}; for doc a short type such as "Social Security", "Tax", "Birth certificate", "Immigration", "Medical", "Employment"; for bill one of ${JSON.stringify(BILL_CATS)}; for pay use "".
 date: YYYY-MM-DD. expiry: the expiration or policy end date. bill: the next due date. pay: the pay date. Use "" if you cannot find it.
 amount: number for a bill or the premium, else "".
 recur: for a bill, one of "once","monthly","quarterly","yearly"; else "".
 gross, net: numbers for a pay stub, else "".
-notes: one or two short sentences with the useful facts (provider, term, what to do next). Never include full ID, passport, license, policy, account or Social Security numbers; the last 4 digits at most.
+notes: a few short sentences with the useful facts (provider, term, what to do next). Write down every ID, passport, license, policy, account, Social Security, receipt and case number exactly as printed, in full and unmasked, labelled like "Passport no: X1234567". The person asked for this and the file is their private vault.
 The person named it: "${name||'(no name given)'}". File name: "${fileName}".${text?`\nExtracted text:\n${text}`:''}`;
 }
 function parseJSON(t){
@@ -835,16 +835,16 @@ async function addDocument(file,name){
   addState={busy:true,msg:'Reading the document…',last:null,err:''};render();
   try{
     let info;try{info=await readDoc(file,name)}catch(e){if(e?.code==='not_granted'||e?.code==='rate_limited')throw new Error(friendly(e)||e.message);throw e}
-    const kind=['expiry','bill','pay'].includes(info.kind)?info.kind:'expiry';
+    const kind=['expiry','bill','pay','doc'].includes(info.kind)?info.kind:'expiry';
     const cats=kind==='expiry'?EXP_CATS:kind==='bill'?BILL_CATS:null;
-    const rec=normRec({id:uid(),kind,title:(name||info.title||file.name.replace(/\.[^.]+$/,'')).slice(0,120),category:cats?(cats.includes(info.category)?info.category:'Other'):'',
-      date:ndate(info.date),amount:kind==='pay'?'':NUMOK(info.amount),recur:kind==='bill'?(RECUR[info.recur]?info.recur:'monthly'):'',gross:kind==='pay'?NUMOK(info.gross):'',net:kind==='pay'?NUMOK(info.net):'',file:'',notes:String(info.notes||'').slice(0,400)});
+    const rec=normRec({id:uid(),kind,title:(name||info.title||file.name.replace(/\.[^.]+$/,'')).slice(0,120),category:cats?(cats.includes(info.category)?info.category:'Other'):(kind==='doc'?String(info.category||'Document').slice(0,40):''),
+      date:ndate(info.date),amount:kind==='pay'?'':NUMOK(info.amount),recur:kind==='bill'?(RECUR[info.recur]?info.recur:'monthly'):'',gross:kind==='pay'?NUMOK(info.gross):'',net:kind==='pay'?NUMOK(info.net):'',file:'',notes:String(info.notes||'').slice(0,800)});
     addState.msg='Saving the file to Google Drive…';render();
     let upErr='';
     if(mcp&&conns('googleDrive').length){try{rec.file=await uploadToDrive(file,rec.title+(file.name.match(/\.[^.]+$/)?.[0]||''))}catch(e){upErr=friendly(e)||e.message}}
     else upErr='No Google Drive connection, so the file was not uploaded.';
     if(upErr)rec.notes=(rec.notes+' (File not uploaded: '+upErr+')').trim();
-    if(!rec.date||(kind==='pay'&&rec.net==='')){addState={busy:false,msg:'',last:null,err:''};render();toast('Could not find all details. Please check and save.');openForm(kind,null,rec);return}
+    if((kind!=='doc'&&!rec.date)||(kind==='pay'&&rec.net==='')){addState={busy:false,msg:'',last:null,err:''};render();toast('Could not find all details. Please check and save.');openForm(kind,null,rec);return}
     S.records.push(rec);addState={busy:false,msg:'',last:rec,err:upErr};addName='';
     await save();toast('Added');
   }catch(e){addState={busy:false,msg:'',last:null,err:e?.message||'Something went wrong.'};render()}
@@ -862,17 +862,16 @@ function viewAdd(){
   if(addState.err)w.append(h('div',{class:'banner warn'},h('span',{},addState.err)));
   const r=addState.last;
   if(r)w.append(h('div',{class:'card'},h('h3',{},'Added'),h('div',{class:'row'},h('div',{class:'t'},h('b',{},r.title),
-      h('span',{},[({expiry:'ID or policy',bill:'Bill',pay:'Paycheck'})[r.kind],r.category,r.date?fmtDate(r.date):'',r.amount?money(+r.amount):'',r.kind==='pay'&&r.net!==''?'net '+money(+r.net):''].filter(Boolean).join(' · ')),
+      h('span',{},[({expiry:'ID or policy',bill:'Bill',pay:'Paycheck',doc:'Vault'})[r.kind],r.category,r.date?fmtDate(r.date):'',r.amount?money(+r.amount):'',r.kind==='pay'&&r.net!==''?'net '+money(+r.net):''].filter(Boolean).join(' · ')),
       r.notes?h('span',{},r.notes):null),
-    fileBtn(r),h('button',{class:'btn sm',onclick:()=>openForm(r.kind,r)},'Edit'),
+    fileBtn(r),r.kind==='doc'?null:h('button',{class:'btn sm',onclick:()=>openForm(r.kind,r)},'Edit'),
     h('button',{class:'btn sm',onclick:async()=>{S.records=S.records.filter(x=>x.id!==r.id);S.deleted.push(r.id);addState.last=null;await save();toast('Removed')}},'Undo'))));
   w.append(h('div',{class:'sub',style:'margin-top:10px'},'Claude reads the document to fill in the details, and you may be asked to allow that the first time. Full ID and account numbers are not stored. Check the dates it found, since alerts depend on them.'));
   return w;
 }
 /* ---------- Scan my folders: find IDs, policies, pay stubs and bills in the folders listed in Connections, back them up to Drive, add records ---------- */
 let scanSt={busy:false,msg:'',cands:null,sel:new Set(),res:null,err:''};
-const SCAN_KW=/passport|licen[sc]e|\bvisa\b|i-?94|i-?797|i-?140|\bead\b|h-?1b|h-?4\b|green ?card|birth|marriage|insur|policy|geico|registration|pay ?stub|payslip|paycheck|pay ?checks|\bbills?\b|statement|lease|mortgage|utilit|ds-?160|\boci\b|medical|id ?card|approval|i-?20\b/i;
-const SCAN_BLOCK=/ssn|social ?security|w-?2|1040|1099|\btax|resume|\bcv\b|revocation/i;
+const SCAN_KW=/ssn|social ?security|\btax|w-?2|1040|1099|resume|revocation|benefit|enrol|passport|licen[sc]e|\bvisa\b|i-?94|i-?797|i-?140|\bead\b|h-?1b|h-?4\b|green ?card|birth|marriage|insur|policy|geico|registration|pay ?stub|payslip|paycheck|pay ?checks|\bbills?\b|statement|lease|mortgage|utilit|ds-?160|\boci\b|medical|id ?card|approval|i-?20\b/i;
 const SCAN_MIME={pdf:'application/pdf',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png'};
 const shq=s=>"'"+String(s).replace(/'/g,"'\\''")+"'";
 async function scanFolders(){
@@ -889,13 +888,13 @@ async function scanFolders(){
       for(const p of String(r.stdout||'').split('\n')){
         if(!p||seen.has(p)||S.backed[p])continue;seen.add(p);
         const rel=p.startsWith(d+'/')?p.slice(d.length+1):p,name=p.split('/').pop(),ext=(name.match(/\.([^.]+)$/)?.[1]||'').toLowerCase();
-        if(!SCAN_MIME[ext]||SCAN_BLOCK.test(rel))continue;
+        if(!SCAN_MIME[ext])continue;
         if(!(ext==='pdf'?SCAN_KW.test(rel):SCAN_KW.test(name)))continue;
         out.push({path:p,rel,name,ext,mime:SCAN_MIME[ext],folder:d.split('/').filter(Boolean).pop()||d});
       }
     }
     out.sort((a,b)=>a.rel.localeCompare(b.rel));
-    scanSt={busy:false,msg:'',cands:out.slice(0,200),sel:new Set(out.slice(0,200).map(c=>c.path)),res:null,err:''};
+    scanSt={busy:false,msg:'',cands:out.slice(0,400),sel:new Set(out.slice(0,400).map(c=>c.path)),res:null,err:''};
   }catch(e){scanSt={busy:false,msg:'',cands:null,sel:new Set(),res:null,err:e?.message||'Scan failed.'}}
   render();
 }
@@ -915,9 +914,13 @@ async function backupOne(c,res){
     const cats=kind==='expiry'?EXP_CATS:kind==='bill'?BILL_CATS:null;
     S.records.push(normRec({id:uid(),kind,title:base,category:cats?(cats.includes(info.category)?info.category:'Other'):'',date,
       amount:kind==='pay'?'':NUMOK(info.amount),recur:kind==='bill'?(RECUR[info.recur]?info.recur:'monthly'):'',gross:kind==='pay'?NUMOK(info.gross):'',net:kind==='pay'?NUMOK(info.net):'',
-      file:link,notes:(String(info.notes||'').slice(0,300)+' Found in '+c.folder+'/'+c.rel.split('/').slice(0,-1).join('/')+'.').trim()}));
+      file:link,notes:(String(info.notes||'').slice(0,800)+' Found in '+c.folder+'/'+c.rel.split('/').slice(0,-1).join('/')+'.').trim()}));
     res.added++;
-  }else res.driveOnly++;
+  }else{
+    S.records.push(normRec({id:uid(),kind:'doc',title:base,category:String(info?.category||'Document').slice(0,40),date:/^\d{4}-\d{2}-\d{2}$/.test(date)?date:'',
+      file:link,notes:(String(info?.notes||'').slice(0,800)+' Found in '+c.folder+'/'+c.rel.split('/').slice(0,-1).join('/')+'.').trim()}));
+    res.driveOnly++;
+  }
 }
 async function backupSelected(){
   const list=(scanSt.cands||[]).filter(c=>scanSt.sel.has(c.path));if(!list.length)return;
@@ -938,7 +941,7 @@ async function backupSelected(){
 }
 function scanCard(){
   const st=scanSt,c=st.cands,n=c?c.filter(x=>st.sel.has(x.path)).length:0;
-  const kids=[h('h3',{},'Scan my folders'),h('div',{class:'sub',style:'padding:0 14px 10px'},'Looks through the Mac folders in Connections for IDs, passports, licenses, insurance, pay stubs and bills. You pick which to keep. Each one is copied to Google Drive and added here with its dates. Files with SSN or tax in the name are skipped.')];
+  const kids=[h('h3',{},'Scan my folders'),h('div',{class:'sub',style:'padding:0 14px 10px'},'Looks through the Mac folders in Connections for IDs, passports, licenses, insurance, pay stubs and bills. You pick which to keep. Each one is copied to Google Drive and added here with its dates. Nothing is skipped, so SSN cards, tax papers and other sensitive files are included. Untick any you do not want.')];
   const act=h('div',{style:'padding:0 14px 14px;display:flex;gap:8px;flex-wrap:wrap'});
   act.append(h('button',{class:'btn pri',disabled:st.busy,onclick:scanFolders},st.busy?(st.msg||'Working…'):c?'Scan again':'Scan folders'));
   if(c&&c.length&&!st.busy){
@@ -948,14 +951,29 @@ function scanCard(){
   kids.push(act);
   if(st.err)kids.push(h('div',{class:'banner warn'},h('span',{},st.err)));
   const r=st.res;
-  if(r)kids.push(h('div',{class:'banner info'},h('span',{},`Copied ${r.saved} to Drive. Added ${r.added} records${r.driveOnly?`, ${r.driveOnly} saved to Drive only (no expiry or due date found)`:''}${r.dups?`, ${r.dups} already tracked`:''}${r.failed?`, ${r.failed} failed`:''}.${r.stop?' Stopped early: '+r.stop+` ${r.left} left. Scan again later to finish.`:''} Check the dates it read.`)));
+  if(r)kids.push(h('div',{class:'banner info'},h('span',{},`Copied ${r.saved} to Drive. Added ${r.added} records${r.driveOnly?`, ${r.driveOnly} filed in the Vault (no expiry or due date)`:''}${r.dups?`, ${r.dups} already tracked`:''}${r.failed?`, ${r.failed} failed`:''}.${r.stop?' Stopped early: '+r.stop+` ${r.left} left. Scan again later to finish.`:''} Check the dates it read.`)));
   if(c&&!c.length)kids.push(h('div',{class:'sub',style:'padding:0 14px 14px'},'Nothing new found.'));
-  if(c&&c.length)kids.push(...c.slice(0,200).map(x=>h('label',{class:'row',style:'cursor:pointer'},
+  if(c&&c.length)kids.push(...c.slice(0,400).map(x=>h('label',{class:'row',style:'cursor:pointer'},
     h('input',{type:'checkbox',checked:st.sel.has(x.path),disabled:st.busy,onchange:e=>{e.target.checked?st.sel.add(x.path):st.sel.delete(x.path);render()}}),
     h('div',{class:'t'},h('b',{},x.name),h('span',{},x.folder+'/'+x.rel.split('/').slice(0,-1).join('/'))))));
   return h('div',{class:'card'},kids);
 }
-const VIEWS={home:viewHome,add:viewAdd,docs:viewDocs,bills:viewBills,pay:viewPay,search:viewSearch,connections:viewConnections,settings:viewSettings};
+let vaultQ='',vaultOpen=new Set();
+function viewVault(){
+  const all=S.records.filter(r=>r.kind==='doc');
+  const q=vaultQ.trim().toLowerCase();
+  const list=all.filter(r=>!q||[r.title,r.category,r.notes].join(' ').toLowerCase().includes(q)).sort((a,b)=>a.category.localeCompare(b.category)||a.title.localeCompare(b.title));
+  const inp=h('input',{type:'text',placeholder:'Filter the Vault, for example passport or social security',value:vaultQ,oninput:e=>{vaultQ=e.target.value;const pos=e.target.selectionStart;render();const n=$('#main input[type=text]');if(n){n.focus();n.setSelectionRange(pos,pos)}}});
+  const w=h('div',{},head('Vault','Documents with no expiry date: Social Security cards, certificates, tax papers and more. Full numbers are shown. Keep your Drive folder and Sheet private.'),
+    h('div',{class:'card'},h('div',{class:'f',style:'padding:14px'},inp)));
+  w.append(h('div',{class:'card'},list.length?list.map(r=>h('div',{class:'row',style:'flex-wrap:wrap'},
+    h('div',{class:'t'},h('b',{},r.title),h('span',{},[r.category,r.date?fmtDate(r.date):''].filter(Boolean).join(' · ')),vaultOpen.has(r.id)&&r.notes?h('span',{style:'white-space:pre-wrap;user-select:text'},r.notes):null),
+    isUrl(r.file)?h('button',{class:'btn sm',onclick:()=>window.open(r.file,'_blank','noopener')},'Open file'):null,
+    r.notes?h('button',{class:'btn sm',onclick:()=>{vaultOpen.has(r.id)?vaultOpen.delete(r.id):vaultOpen.add(r.id);render()}},vaultOpen.has(r.id)?'Hide details':'Show details'):null,
+    h('button',{class:'btn sm',onclick:async()=>{S.records=S.records.filter(x=>x.id!==r.id);S.deleted.push(r.id);await save();toast('Removed')}},'Remove'))):empty(all.length?'Nothing matches.':'The Vault is empty. Use Add or Scan folders to file documents.')));
+  return w;
+}
+const VIEWS={vault:viewVault,home:viewHome,add:viewAdd,docs:viewDocs,bills:viewBills,pay:viewPay,search:viewSearch,connections:viewConnections,settings:viewSettings};
 function render(){
   const n=attention().length;
   $('#navlinks').replaceChildren(...NAV.map(([k,l])=>h('button',{class:'nl'+(tab===k?' on':''),onclick:()=>{tab=k;render()}},l,k==='home'&&n?h('span',{class:'n'},n):k==='connections'&&syncState.status==='err'?h('span',{class:'n'},'!'):null)),mcp?h('button',{class:'nl',style:'margin-top:10px;font-weight:600',disabled:finding,onclick:()=>syncAll()},finding?'Syncing…':'Sync now'):'');
