@@ -7,8 +7,8 @@
 <meta name="claude:search" content="A personal life-admin dashboard that tracks expiring IDs and insurance, home bills and paychecks in one place, with search across files on a Mac and synced cloud folders. Installs as a Mac app, shows alerts before things expire. Similar to a personal document vault or household binder.">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions":["full-access","notifications","menu-bar"]}</script>
 <style>
-:root{--bg:#f5f4ef;--sf:#fff;--ink:#1c2220;--mute:#69736e;--line:#e2e0d8;--ac:#1f6f5c;--acx:#e3f1ec;--warn:#a85f00;--warnx:#fdf0dc;--bad:#b3261e;--badx:#fbe4e1;--ok:#2a7a4b;--okx:#e2f3e8;color-scheme:light dark}
-@media(prefers-color-scheme:dark){:root{--bg:#131715;--sf:#1b201d;--ink:#eceee9;--mute:#97a09a;--line:#2a312d;--ac:#62c8a9;--acx:#1e2e29;--warn:#e8a73f;--warnx:#33291a;--bad:#ff8f85;--badx:#3a1f1d;--ok:#74d29b;--okx:#1c3226}}
+:root{--bg:#efe9fb;--sf:#fff;--ink:#221c33;--mute:#6b6480;--line:#dcd2f0;--ac:#6a45c2;--acx:#e6dcfa;--warn:#a85f00;--warnx:#fdf0dc;--bad:#b3261e;--badx:#fbe4e1;--ok:#2a7a4b;--okx:#e2f3e8;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#17131f;--sf:#201b2b;--ink:#ece8f5;--mute:#a49cb8;--line:#32293f;--ac:#b79bf5;--acx:#2c2340;--warn:#e8a73f;--warnx:#33291a;--bad:#ff8f85;--badx:#3a1f1d;--ok:#74d29b;--okx:#1c3226}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
 button,input,select,textarea{font:inherit;color:inherit}h1,h2,h3{margin:0;font-weight:650}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -709,9 +709,9 @@ async function detectCloud(){
 }
 function drawIcon(){
   const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');
-  x.fillStyle='#1f6f5c';x.beginPath();x.roundRect(0,0,256,256,56);x.fill();
+  x.fillStyle='#6a45c2';x.beginPath();x.roundRect(0,0,256,256,56);x.fill();
   x.fillStyle='#fff';x.beginPath();x.roundRect(66,44,124,168,16);x.fill();
-  x.strokeStyle='#1f6f5c';x.lineWidth=14;x.lineCap='round';x.lineJoin='round';x.beginPath();x.moveTo(98,132);x.lineTo(124,158);x.lineTo(164,104);x.stroke();
+  x.strokeStyle='#6a45c2';x.lineWidth=14;x.lineCap='round';x.lineJoin='round';x.beginPath();x.moveTo(98,132);x.lineTo(124,158);x.lineTo(164,104);x.stroke();
   return c.toDataURL('image/png');
 }
 async function start(){
