@@ -33,7 +33,7 @@ Google access goes through Claude's Drive and Sheets connections, so the full ap
    `id, kind, title, category, date, amount, recur, gross, net, file, notes, paid, lastPaid`
 3. **Publish the page.** Publish `index.html` as an artifact and declare these capabilities:
    - `desktop`
-   - `mcp` with `Google Sheets` (`get_values`, `update_values`) and `Google Drive` (`search_files`), plus `Gmail` (`search_threads`) if you want the Gmail connection
+   - `mcp` with `Google Sheets` (`get_values`, `update_values`) and `Google Drive` (`search_files`), plus one `Gmail` entry (`search_threads`) for each Gmail account you want to search. Each account you connect in Claude is its own connector, named like `Gmail`, `Gmail ab12cd34`
 4. **Tell the app which Sheet to use.** Open the Connections tab and add a Google Sheets connection (paste the Sheet's URL), or preset it in `config.local.json` (see Connections).
 5. **Install it as a Mac app** from the Claude desktop app, then allow file access and alerts when asked.
 
@@ -45,7 +45,7 @@ Everything the app reads from or syncs with is listed in one place: the **Connec
 | --- | --- | --- |
 | Google Sheets | Syncs your records (one sync target at a time) | Spreadsheet ID or URL, tab name |
 | Google Drive | Adds Drive files to search. Add several to cover different folders. | Optional folder ID or URL |
-| Gmail | Searches your inbox for bills, pay stubs and renewals, and lists them for you to track. Read-only: only subjects and senders are read, never email bodies. Opt-in: it is never added automatically. | Optional extra Gmail search, such as `newer_than:1y` |
+| Gmail | Searches a Gmail account for bills, pay stubs and renewals, and lists them for you to track. Read-only: only subjects and senders are read, never email bodies. Opt-in: it is only added when you add it (or list it in your config). | Which Gmail connector to use, optional extra search such as `newer_than:1y`. Add one connection per account. |
 | Mac folder | Adds a folder to Spotlight search. Folders synced by Dropbox, OneDrive, iCloud or Google Drive for desktop work too. | Folder path |
 
 The tab also lists synced cloud folders it detects on your Mac, with an Add button.
@@ -59,6 +59,7 @@ A fresh install can be seeded from a config file. Real values never go in the re
   "connections": [
     { "type": "googleSheets", "name": "Life Admin Records", "spreadsheetId": "YOUR_SPREADSHEET_ID", "tab": "Records" },
     { "type": "googleDrive", "name": "Google Drive", "folderId": "YOUR_FOLDER_ID" },
+    { "type": "gmail", "name": "Gmail", "server": "YOUR_GMAIL_CONNECTOR_NAME", "query": "" },
     { "type": "localFolder", "name": "Taxes", "path": "YOUR_FOLDER_PATH" }
   ]
 }
@@ -101,4 +102,3 @@ A connection type is an entry in the `TYPES` table in `index.html`, plus its fie
 
 MIT
 
-> **Multiple Gmail accounts:** each Gmail account you connect in Claude appears as its own connector. In the app, add one Gmail connection per account and pick the connector in the form. Declare each connector's `search_threads` tool in the artifact manifest.
