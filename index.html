@@ -610,9 +610,7 @@ function viewHome(){
   const fc=findsCard();if(fc)wrap.append(fc);
   if(!S.records.length){
     wrap.append(h('div',{class:'card'},h('h3',{},'Start here'),h('div',{class:'empty'},
-      h('p',{},'Upload a passport, an insurance policy or a bill on the Add tab. The app reads it and fills in the dates and amounts for you.'),
-      h('div',{style:'display:flex;gap:8px;justify-content:center;flex-wrap:wrap'},
-        h('button',{class:'btn',onclick:()=>{loadSample()}},'Load sample data')))));
+      h('p',{},'Upload a passport, an insurance policy or a bill on the Add tab. The app reads it and fills in the dates and amounts for you.'))));
     return wrap;
   }
   wrap.append(h('div',{class:'card'},h('h3',{},'Needs attention'),att.length?att.map(a=>itemRow(a.r,a.d)):empty('Nothing expires or comes due soon. Nice.')));
@@ -726,15 +724,6 @@ async function useDir(nd){
   }catch(e){toast("Couldn't switch folder: "+e.message)}
 }
 async function useCloud(c){const root=await desktop.fs.exists(c.path+'/My Drive')?c.path+'/My Drive':c.path;useDir(root+'/LifeAdmin')}
-function loadSample(){
-  const t=today();const d=n=>iso(new Date(t.getFullYear(),t.getMonth(),t.getDate()+n));
-  const add=o=>S.records.push(Object.assign({id:uid(),sample:true,amount:'',recur:'monthly',gross:'',net:'',file:'',notes:''},o));
-  add({kind:'expiry',title:'Passport',category:'Passport',date:d(142)});add({kind:'expiry',title:'Driver license',category:'Driver license',date:d(26)});
-  add({kind:'expiry',title:'Auto insurance',category:'Car insurance',date:d(9)});add({kind:'expiry',title:'Car registration',category:'Car registration',date:d(210)});
-  add({kind:'bill',title:'Mortgage',category:'Mortgage',date:d(5),amount:'2450'});add({kind:'bill',title:'Electric',category:'Electric',date:d(12),amount:'118.40'});add({kind:'bill',title:'Internet',category:'Internet',date:d(20),amount:'65'});
-  for(let i=0;i<4;i++)add({kind:'pay',title:'Acme Corp',category:'',date:d(-14*i-3),gross:'3200',net:'2315.60'});
-  save();toast('Sample data loaded. Edit or clear it any time in Settings.');
-}
 function viewSettings(){
   const w=h('div',{},head('Settings'));
   w.append(h('div',{class:'card'},h('h3',{},'Where your data lives'),
@@ -745,8 +734,6 @@ function viewSettings(){
   w.append(h('div',{class:'card'},h('h3',{},'Alerts'),h('div',{class:'kv'},h('p',{},'Notifications fire at 90, 30, 7 days and on the day for IDs and policies, and 7, 3 days and the day for bills. Alerts only run while the app is open, so keep it in the Dock or menu bar.'),
     h('div',{},'Notifications: ',h('b',{},perms.notifications==='granted'?'on':'off'),' · Menu bar count: ',h('b',{},perms['menu-bar']==='granted'?'on':'off')),
     desktop?.fs&&(perms.notifications!=='granted'||perms['menu-bar']!=='granted')?h('div',{style:'margin-top:8px'},h('button',{class:'btn sm',onclick:async()=>{try{await desktop.permissions.request(['notifications','menu-bar']);await refreshPerms();await checkAlerts();render()}catch(e){toast(e.message)}}},'Enable alerts')):null)));
-  const hasSample=S.records.some(r=>r.sample);
-  w.append(h('div',{class:'card'},h('h3',{},'Sample data'),h('div',{class:'kv'},hasSample?h('button',{class:'btn sm danger',onclick:()=>{S.records=S.records.filter(r=>!r.sample);save();toast('Sample data cleared')}},'Clear sample data'):h('button',{class:'btn sm',onclick:loadSample},'Load sample data'))));
   w.append(h('div',{class:'card'},h('h3',{},'Not built yet'),h('div',{class:'kv'},h('p',{},'Filling in amounts and due dates automatically from the contents of emails is not built yet. Gmail search finds the emails; you add the details.'))));
   return w;
 }
