@@ -17,7 +17,7 @@ const mcp={callTool:async(server,tool,input)=>{
   window.__calls.push([server,tool,input]);
   if(tool==='get_values')return{payload:{range:input.range,values:window.__sheet.map(r=>[...r])}};
   if(tool==='update_values'){window.__sheet=input.values.map(r=>[...r]);return{payload:{}}}
-  if(tool==='search_files')return{payload:{files:[]}};
+  if(tool==='search_files')return{payload:{files:String(input.query).includes('modifiedTime')?[{id:'f1',title:'Car insurance 2027.pdf',viewUrl:'https://drive.google.com/file/d/f1/view',modifiedTime:'2026-12-01T00:00:00Z',mimeType:'application/pdf'}]:[]}};
   if(tool==='search_threads')return{payload:{threads:[{id:'abc123',messages:[{id:'abc123',subject:'Your insurance renewal',sender:'billing@example.com'}],messageCount:1}]}};
 }};
 window.claude={use:async n=>n==='mcp'?mcp:null};
@@ -78,6 +78,21 @@ async def main():
       await pg.wait_for_timeout(3500)
       titles = [r[2] for r in (await pg.evaluate("window.__sheet"))[1:] if r[2]]
       assert titles == ["Water"], titles
+      # 8. Sync now: pulls the Sheet, scans Gmail and Drive, lists new finds once, and Dismiss removes one.
+      await pg.click(".nl:has-text('Home')")
+      await pg.click("#navlinks button:text-is('Sync now')")
+      await pg.wait_for_timeout(800)
+      home = await pg.inner_text("#main")
+      assert "New finds (1)" in home and "Car insurance 2027.pdf" in home, home
+      await pg.click("#navlinks button:text-is('Sync now')")
+      await pg.wait_for_timeout(800)
+      assert "New finds (1)" in await pg.inner_text("#main")
+      await pg.click("button:text-is('Dismiss')")
+      await pg.wait_for_timeout(300)
+      assert "New finds" not in await pg.inner_text("#main")
+      await pg.click("#navlinks button:text-is('Sync now')")
+      await pg.wait_for_timeout(800)
+      assert "New finds" not in await pg.inner_text("#main")
       assert not errors, errors
       await b.close(); srv.shutdown()
 
@@ -126,6 +141,21 @@ async def main():
       calls = await pg.evaluate("window.__calls")
       gm = [c for c in calls if c[0] == "Gmail"]
       assert gm and all(c[1] == "search_threads" for c in gm), gm
+      # 8. Sync now: pulls the Sheet, scans Gmail and Drive, lists new finds once, and Dismiss removes one.
+      await pg.click(".nl:has-text('Home')")
+      await pg.click("#navlinks button:text-is('Sync now')")
+      await pg.wait_for_timeout(800)
+      home = await pg.inner_text("#main")
+      assert "New finds (1)" in home and "Car insurance 2027.pdf" in home, home
+      await pg.click("#navlinks button:text-is('Sync now')")
+      await pg.wait_for_timeout(800)
+      assert "New finds (1)" in await pg.inner_text("#main")
+      await pg.click("button:text-is('Dismiss')")
+      await pg.wait_for_timeout(300)
+      assert "New finds" not in await pg.inner_text("#main")
+      await pg.click("#navlinks button:text-is('Sync now')")
+      await pg.wait_for_timeout(800)
+      assert "New finds" not in await pg.inner_text("#main")
       assert not errors, errors
       await b.close(); srv.shutdown()
       print("all tests passed")

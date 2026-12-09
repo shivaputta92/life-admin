@@ -316,7 +316,7 @@ async function sync(manual){
 async function driveSearch(q,c){
   const esc=q.replace(/\\/g,'\\\\').replace(/'/g,"\\'");
   const fid=String(c?.folderId||'').trim();const scope=/^[A-Za-z0-9_-]+$/.test(fid)?`'${fid}' in ancestors and `:'';
-  const res=await mcp.callTool(DR,'search_files',{query:`${scope}fullText contains '${esc}' and trashed = false`,pageSize:25,excludeContentSnippets:true},{cache:false});
+  const res=await mcp.callTool(DR,'search_files',{query:`${scope}fullText contains '${esc}' and trashed = false`,pageSize:25,orderBy:'modifiedTime desc',excludeContentSnippets:true},{cache:false});
   const p=payloadOf(res);return Array.isArray(p?.files)?p.files:[];
 }
 const gmailLink=(id,account)=>{if(!/^[A-Za-z0-9]+$/.test(String(id||'')))return '';const a=String(account||'');return /^[^\s<>@]+@[^\s<>@]+$/.test(a)?'https://mail.google.com/mail/?authuser='+encodeURIComponent(a)+'#all/'+id:'https://mail.google.com/mail/u/0/#all/'+id};
@@ -336,6 +336,64 @@ function scanGmail(){
   tab='search';searchQ='';const tok=++searchTok;
   const res=searchRes={scan:true,mine:[],files:[],drive:undefined,gmail:null};render();
   (async()=>{res.gmail=await gmailAll(SCAN_Q,list);if(tok===searchTok)render()})();
+}
+/* Sync now: pull the Sheet, then look in Gmail and Drive for new bills, policies and pay stubs. */
+let finding=false;
+const DRIVE_WORDS=['insurance','policy','passport','license','registration','paystub','pay stub','payslip','statement','bill','lease','mortgage','tax','invoice'];
+async function findNew(){
+  const found=[];S.seenFinds??=[];S.finds??=[];
+  const known=new Set([...S.seenFinds,...S.finds.map(f=>f.id)]);
+  const tracked=S.records.map(r=>r.file).filter(Boolean).join(' ');
+  const gm=mcp?conns('gmail'):[];
+  if(gm.length){
+    const g=await gmailAll(SCAN_Q,gm);
+    for(const {t,c} of (Array.isArray(g)?g:[])){
+      const id='m:'+(c.server||'')+':'+t.id;if(known.has(id))continue;
+      const m=(t.messages&&t.messages[0])||t;
+      found.push({id,src:'Mail',title:String(m.subject||'(no subject)').slice(0,160),sub:String(m.sender||'').slice(0,120)+(gm.length>1?' · to '+(c.account||c.name):''),link:gmailLink(t.id,c.account)});
+    }
+  }
+  const dr=mcp?conns('googleDrive'):[];
+  if(dr.length){
+    const since=new Date(Date.now()-90*864e5).toISOString();
+    const q=`modifiedTime > '${since}' and mimeType != 'application/vnd.google-apps.folder' and (${DRIVE_WORDS.map(w=>`title contains '${w}'`).join(' or ')}) and trashed = false`;
+    for(const c of dr){
+      try{
+        const fid=String(c.folderId||'').trim();const scope=/^[A-Za-z0-9_-]+$/.test(fid)?`'${fid}' in ancestors and `:'';
+        const res=await mcp.callTool(DR,'search_files',{query:scope+q,pageSize:25,orderBy:'modifiedTime desc',excludeContentSnippets:true},{cache:false});
+        for(const f of (Array.isArray(payloadOf(res)?.files)?payloadOf(res).files:[])){
+          const id='d:'+f.id;if(known.has(id)||!isUrl(f.viewUrl)||tracked.includes(f.viewUrl))continue;
+          found.push({id,src:'Drive',title:String(f.title||'').slice(0,160),sub:'Google Drive · '+String(f.modifiedTime||'').slice(0,10),link:f.viewUrl});
+        }
+      }catch{}
+    }
+  }
+  S.finds=[...found,...S.finds].slice(0,60);
+  await persist();return found.length;
+}
+async function syncAll(){
+  if(finding)return;finding=true;softRender();
+  let n=0,fail=false;
+  try{
+    await refreshServers();
+    await sync(true);
+    n=await findNew();
+  }catch(e){fail=true;toast(friendly(e))}
+  finally{finding=false}
+  if(searchQ)runSearch(searchQ);else render();
+  if(!fail)toast(n?`Sync done. ${n} new item${n===1?'':'s'} found.`:'Sync done. Nothing new.');
+}
+const dismissFind=async id=>{S.finds=(S.finds||[]).filter(f=>f.id!==id);S.seenFinds=[...(S.seenFinds||[]),id].slice(-600);await persist();render()};
+function findsCard(){
+  const tr=S.records.map(r=>r.file).filter(Boolean).join(' ');
+  const list=(S.finds||[]).filter(f=>!f.link||!tr.includes(f.link));if(!list.length)return null;
+  return h('div',{class:'card'},h('h3',{},`New finds (${list.length})`),
+    h('div',{class:'banner info'},h('span',{},'Found in your connected Gmail and Drive. Track the ones that matter so they get dates and alerts, or dismiss the rest.')),
+    list.slice(0,15).map(f=>h('div',{class:'row'},h('span',{class:'src'},f.src),h('div',{class:'t'},h('b',{},f.title),h('span',{},f.sub)),
+      isUrl(f.link)?h('button',{class:'btn sm',onclick:()=>window.open(f.link,'_blank','noopener')},'Open'):null,
+      isUrl(f.link)?h('button',{class:'btn sm pri',onclick:async()=>{trackChooser(f.link,f.title);}},'Track…'):null,
+      h('button',{class:'btn sm',onclick:()=>dismissFind(f.id)},'Dismiss'))),
+    list.length>15?h('div',{class:'sub',style:'padding:8px 14px'},`${list.length-15} more. Dismiss some to see them.`):null);
 }
 function initSync(){
   if(syncInit)return;syncInit=true;
@@ -535,12 +593,13 @@ function viewHome(){
   const net=recs('pay').filter(r=>r.date.startsWith(yr)).reduce((s,r)=>s+(+r.net||0),0);
   const tile=(k,v,s)=>h('div',{class:'tile'},h('div',{class:'k'},k),h('div',{class:'v'},v),h('div',{class:'s'},s));
   const wrap=h('div',{},head('Today',new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'}),
-    h('button',{class:'btn',onclick:()=>openForm('bill')},'+ Bill'),h('button',{class:'btn',onclick:()=>openForm('pay')},'+ Paycheck'),h('button',{class:'btn pri',onclick:()=>openForm('expiry')},'+ ID or policy')));
+    h('button',{class:'btn',disabled:finding,onclick:()=>syncAll()},finding?'Syncing…':'Sync now'),h('button',{class:'btn',onclick:()=>openForm('bill')},'+ Bill'),h('button',{class:'btn',onclick:()=>openForm('pay')},'+ Paycheck'),h('button',{class:'btn pri',onclick:()=>openForm('expiry')},'+ ID or policy')));
   wrap.append(h('div',{class:'tiles'},
     tile('Expiring in 90 days',exp.length,exp.length?`Next: ${exp[0].r.title}`:'All clear'),
     tile('Bills due in 14 days',due.length,due.length?money(due.reduce((s,a)=>s+(+a.r.amount||0),0))+' total':'Nothing due'),
     tile('Monthly home bills',money(monthly),`${recs('bill').filter(r=>!r.paid&&r.recur==='monthly').length} recurring`),
     tile(`Net pay ${yr}`,money(net),`${recs('pay').filter(r=>r.date.startsWith(yr)).length} paychecks logged`)));
+  const fc=findsCard();if(fc)wrap.append(fc);
   if(!S.records.length){
     wrap.append(h('div',{class:'card'},h('h3',{},'Start here'),h('div',{class:'empty'},
       h('p',{},'Add the things that expire or repeat, and this page becomes your daily check. Begin with a passport, your car insurance, or this month’s mortgage bill.'),
@@ -689,7 +748,7 @@ function viewSettings(){
 const VIEWS={home:viewHome,docs:viewDocs,bills:viewBills,pay:viewPay,search:viewSearch,connections:viewConnections,settings:viewSettings};
 function render(){
   const n=attention().length;
-  $('#navlinks').replaceChildren(...NAV.map(([k,l])=>h('button',{class:'nl'+(tab===k?' on':''),onclick:()=>{tab=k;render()}},l,k==='home'&&n?h('span',{class:'n'},n):k==='connections'&&syncState.status==='err'?h('span',{class:'n'},'!'):null)));
+  $('#navlinks').replaceChildren(...NAV.map(([k,l])=>h('button',{class:'nl'+(tab===k?' on':''),onclick:()=>{tab=k;render()}},l,k==='home'&&n?h('span',{class:'n'},n):k==='connections'&&syncState.status==='err'?h('span',{class:'n'},'!'):null)),mcp?h('button',{class:'nl',style:'margin-top:10px;font-weight:600',disabled:finding,onclick:()=>syncAll()},finding?'Syncing…':'Sync now'):null);
   $('#navfoot').textContent=footText();
   if(needGate){
     $('#main').replaceChildren(h('div',{class:'gate'},h('h1',{},'Welcome to Life Admin'),
