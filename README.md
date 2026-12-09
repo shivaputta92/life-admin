@@ -8,6 +8,7 @@ A personal dashboard for the paperwork that never stops: IDs and insurance that 
 
 ## Features
 
+- **One Add tab.** Upload a photo, screenshot, PDF or text file and give it an optional name. Claude reads it, works out whether it is an ID or policy, a bill or a paycheck, fills in the date and amount, saves the file to a Life Admin Uploads folder in your Google Drive, and adds the record. You can edit or undo it right away.
 - **Expiry tracker** for passports, licenses, car and home insurance, registration. Alerts at 90, 30 and 7 days and on the day, as macOS notifications, a Dock badge and a menu bar count.
 - **Home bills** with due dates, amounts and repeat schedules. "Mark paid" moves a repeating bill to its next date.
 - **Paychecks** with gross and net pay and year totals.
@@ -33,7 +34,8 @@ Google access goes through Claude's Drive and Sheets connections, so the full ap
    `id, kind, title, category, date, amount, recur, gross, net, file, notes, paid, lastPaid`
 3. **Publish the page.** Publish `index.html` as an artifact and declare these capabilities:
    - `desktop`
-   - `mcp` with `Google Sheets` (`get_values`, `update_values`) and `Google Drive` (`search_files`), plus one `Gmail` entry (`search_threads`) for each Gmail account you want to search. Each account you connect in Claude is its own connector, named like `Gmail`, `Gmail ab12cd34`
+   - `sample` with images on (reads uploaded documents)
+   - `mcp` with `Google Sheets` (`get_values`, `update_values`) and `Google Drive` (`search_files`, `create_file`), plus one `Gmail` entry (`search_threads`) for each Gmail account you want to search. Each account you connect in Claude is its own connector, named like `Gmail`, `Gmail ab12cd34`
 4. **Tell the app which Sheet to use.** Open the Connections tab and add a Google Sheets connection (paste the Sheet's URL), or preset it in `config.local.json` (see Connections).
 5. **Install it as a Mac app** from the Claude desktop app, then allow file access and alerts when asked.
 

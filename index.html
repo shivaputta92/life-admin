@@ -560,7 +560,7 @@ function viewConnections(){
 }
 /* ---------- views ---------- */
 let needGate=false,gateMsg='',instSt='unavailable',searchTok=0,started=false;
-const NAV=[['home','Home'],['docs','IDs & policies'],['bills','Home bills'],['pay','Paychecks'],['search','Search'],['connections','Connections'],['settings','Settings']];
+const NAV=[['home','Home'],['add','Add'],['docs','IDs & policies'],['bills','Home bills'],['pay','Paychecks'],['search','Search'],['connections','Connections'],['settings','Settings']];
 const head=(title,subtitle,...acts)=>h('div',{class:'top'},h('div',{},h('h1',{},title),subtitle&&h('div',{class:'sub'},subtitle)),h('div',{style:'display:flex;gap:8px;flex-wrap:wrap'},acts));
 const empty=t=>h('div',{class:'empty'},t);
 function itemRow(r,d){
@@ -593,7 +593,7 @@ function viewHome(){
   const net=recs('pay').filter(r=>r.date.startsWith(yr)).reduce((s,r)=>s+(+r.net||0),0);
   const tile=(k,v,s)=>h('div',{class:'tile'},h('div',{class:'k'},k),h('div',{class:'v'},v),h('div',{class:'s'},s));
   const wrap=h('div',{},head('Today',new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'}),
-    h('button',{class:'btn',disabled:finding,onclick:()=>syncAll()},finding?'Syncing…':'Sync now'),h('button',{class:'btn',onclick:()=>openForm('bill')},'+ Bill'),h('button',{class:'btn',onclick:()=>openForm('pay')},'+ Paycheck'),h('button',{class:'btn pri',onclick:()=>openForm('expiry')},'+ ID or policy')));
+    h('button',{class:'btn',disabled:finding,onclick:()=>syncAll()},finding?'Syncing…':'Sync now'),h('button',{class:'btn pri',onclick:()=>{tab='add';render()}},'Add a document')));
   wrap.append(h('div',{class:'tiles'},
     tile('Expiring in 90 days',exp.length,exp.length?`Next: ${exp[0].r.title}`:'All clear'),
     tile('Bills due in 14 days',due.length,due.length?money(due.reduce((s,a)=>s+(+a.r.amount||0),0))+' total':'Nothing due'),
@@ -602,11 +602,9 @@ function viewHome(){
   const fc=findsCard();if(fc)wrap.append(fc);
   if(!S.records.length){
     wrap.append(h('div',{class:'card'},h('h3',{},'Start here'),h('div',{class:'empty'},
-      h('p',{},'Add the things that expire or repeat, and this page becomes your daily check. Begin with a passport, your car insurance, or this month’s mortgage bill.'),
+      h('p',{},'Upload a passport, an insurance policy or a bill on the Add tab. The app reads it and fills in the dates and amounts for you.'),
       h('div',{style:'display:flex;gap:8px;justify-content:center;flex-wrap:wrap'},
-        h('button',{class:'btn pri',onclick:()=>openForm('expiry',null,{title:'Passport',category:'Passport'})},'Add passport'),
-        h('button',{class:'btn',onclick:()=>openForm('expiry',null,{title:'Car insurance',category:'Car insurance'})},'Add car insurance'),
-        h('button',{class:'btn',onclick:()=>openForm('bill',null,{title:'Mortgage',category:'Mortgage'})},'Add mortgage'),
+        h('button',{class:'btn pri',onclick:()=>{tab='add';render()}},'Add a document'),
         h('button',{class:'btn',onclick:()=>{loadSample()}},'Load sample data')))));
     return wrap;
   }
@@ -616,7 +614,7 @@ function viewHome(){
 function viewDocs(){
   const groups=['All','IDs','Car','Home','Other'];
   const list=recs('expiry').filter(r=>filter==='All'||groupOf(r.category)===filter).sort((a,b)=>a.date.localeCompare(b.date));
-  return h('div',{},head('IDs & policies','Passports, licenses, insurance, registration: anything with an expiry date.',h('button',{class:'btn pri',onclick:()=>openForm('expiry')},'+ Add')),
+  return h('div',{},head('IDs & policies','Passports, licenses, insurance, registration: anything with an expiry date.'),
     h('div',{class:'pills'},groups.map(g=>h('button',{class:'pill'+(filter===g?' on':''),onclick:()=>{filter=g;render()}},g))),
     h('div',{class:'card'},list.length?list.map(r=>itemRow(r,daysLeft(r.date))):empty('Nothing here yet. Add your passport, license or car insurance.')));
 }
@@ -624,7 +622,7 @@ function viewBills(){
   const open=recs('bill').filter(r=>!r.paid).sort((a,b)=>a.date.localeCompare(b.date));
   const paid=recs('bill').filter(r=>r.paid).sort((a,b)=>b.date.localeCompare(a.date));
   const monthly=open.filter(r=>r.recur==='monthly').reduce((s,r)=>s+(+r.amount||0),0);
-  const w=h('div',{},head('Home bills',`Recurring monthly total ${money(monthly)}`,h('button',{class:'btn pri',onclick:()=>openForm('bill')},'+ Add bill')),
+  const w=h('div',{},head('Home bills',`Recurring monthly total ${money(monthly)}`),
     h('div',{class:'card'},open.length?open.map(r=>itemRow(r,daysLeft(r.date))):empty('No bills yet. Add your mortgage, utilities, HOA and property tax.')));
   if(paid.length)w.append(h('div',{class:'card'},h('h3',{},'Paid one-time bills'),paid.map(r=>h('div',{class:'row'},h('div',{class:'t'},h('b',{},r.title),h('span',{},`${r.category||''} · paid ${fmtDate(r.lastPaid)}`)),h('span',{class:'amt'},money(r.amount)),h('button',{class:'btn sm',onclick:()=>openForm('bill',r)},'Edit')))));
   return w;
@@ -632,7 +630,7 @@ function viewBills(){
 function viewPay(){
   const all=recs('pay').sort((a,b)=>b.date.localeCompare(a.date));
   const years=[...new Set(all.map(r=>r.date.slice(0,4)))];
-  const w=h('div',{},head('Paychecks','Every paycheck in one place, with year totals.',h('button',{class:'btn pri',onclick:()=>openForm('pay')},'+ Add paycheck')));
+  const w=h('div',{},head('Paychecks','Every paycheck in one place, with year totals.'));
   if(!all.length)w.append(h('div',{class:'card'},empty('No paychecks logged yet. Add one, or export your pay stubs into a folder and link each file.')));
   for(const y of years){
     const rows=all.filter(r=>r.date.startsWith(y));const sum=k=>rows.reduce((s,r)=>s+(+r[k]||0),0);
@@ -745,10 +743,124 @@ function viewSettings(){
   w.append(h('div',{class:'card'},h('h3',{},'Not built yet'),h('div',{class:'kv'},h('p',{},'Filling in amounts and due dates automatically from the contents of emails is not built yet. Gmail search finds the emails; you add the details.'))));
   return w;
 }
-const VIEWS={home:viewHome,docs:viewDocs,bills:viewBills,pay:viewPay,search:viewSearch,connections:viewConnections,settings:viewSettings};
+
+/* ---------- Add: one place to upload. Claude reads the file and fills in the details. ---------- */
+let addState={busy:false,msg:'',last:null,err:''},addName='';
+const MAX_UP=15*1024*1024;
+const sampleP=()=>claude.use('sample').catch(()=>null);
+const fileToB64=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=()=>no(r.error);r.readAsDataURL(f)});
+async function shrinkImage(file){
+  const bmp=await createImageBitmap(file);const k=Math.min(1,1600/Math.max(bmp.width,bmp.height));
+  const c=document.createElement('canvas');c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);
+  c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
+  return await new Promise(r=>c.toBlob(r,'image/jpeg',.85));
+}
+async function pdfPages(file){
+  const lib=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs');
+  lib.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
+  const doc=await lib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
+  const out=[];let text='';
+  for(let n=1;n<=Math.min(doc.numPages,3);n++){
+    const pg=await doc.getPage(n);
+    try{text+=(await pg.getTextContent()).items.map(i=>i.str).join(' ')+'\n'}catch{}
+    const vp=pg.getViewport({scale:1.5}),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;
+    await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
+    out.push(await new Promise(r=>c.toBlob(r,'image/jpeg',.8)));
+  }
+  return {images:out,text:text.slice(0,6000)};
+}
+function extractPrompt(name,fileName,text){
+  return `You read a personal document and extract details for a life-admin tracker. Today is ${iso(today())}.
+Reply with ONLY one JSON object, no prose, with these keys:
+kind: "expiry" for IDs, insurance policies, registrations and anything that ends on a date; "bill" for a bill or invoice with a due date; "pay" for a pay stub or paycheck.
+title: short human name, like "Car insurance (Allstate)".
+category: for expiry one of ${JSON.stringify(EXP_CATS)}; for bill one of ${JSON.stringify(BILL_CATS)}; for pay use "".
+date: YYYY-MM-DD. expiry: the expiration or policy end date. bill: the next due date. pay: the pay date. Use "" if you cannot find it.
+amount: number for a bill or the premium, else "".
+recur: for a bill, one of "once","monthly","quarterly","yearly"; else "".
+gross, net: numbers for a pay stub, else "".
+notes: one or two short sentences with the useful facts (provider, term, what to do next). Never include full ID, passport, license, policy, account or Social Security numbers; the last 4 digits at most.
+The person named it: "${name||'(no name given)'}". File name: "${fileName}".${text?`\nExtracted text:\n${text}`:''}`;
+}
+function parseJSON(t){
+  const m=String(t||'').match(/\{[\s\S]*\}/);if(!m)throw new Error('Could not read the document.');
+  return JSON.parse(m[0]);
+}
+async function readDoc(file,name){
+  const sample=await sampleP();if(!sample)throw new Error('Reading documents is not available in this view. Add it by hand from Home instead.');
+  let images=[],text='';
+  if(/^image\//.test(file.type))images=[await shrinkImage(file)];
+  else if(file.type==='application/pdf'||/\.pdf$/i.test(file.name)){try{const r=await pdfPages(file);images=r.images;text=r.text}catch{throw new Error("Couldn't open that PDF here. Try a photo or screenshot of it instead.")}}
+  else if(/^text\//.test(file.type)||/\.(txt|md|csv)$/i.test(file.name))text=(await file.text()).slice(0,8000);
+  else throw new Error('Use a photo, screenshot, PDF or text file.');
+  const lim=await sample.limits?.().catch(()=>({}))||{};
+  const opts={modelTier:'default',cache:false};if(images.length&&lim.images!==false)opts.images=images;
+  const r=await sample(extractPrompt(name,file.name,text),opts);
+  return parseJSON(r?.text);
+}
+async function driveFolderId(){
+  if(S.driveFolder)return S.driveFolder;
+  try{
+    const f=payloadOf(await mcp.callTool(DR,'search_files',{query:"title = 'Life Admin Uploads' and mimeType = 'application/vnd.google-apps.folder' and trashed = false",pageSize:1,excludeContentSnippets:true},{cache:false}))?.files?.[0];
+    if(f?.id){S.driveFolder=f.id;return f.id}
+    const c=payloadOf(await mcp.callTool(DR,'create_file',{title:'Life Admin Uploads',mimeType:'application/vnd.google-apps.folder'},{cache:false}));
+    if(c?.id){S.driveFolder=c.id;return c.id}
+  }catch{}
+  return '';
+}
+async function uploadToDrive(file,title){
+  const parentId=await driveFolderId();
+  const input={title:title.replace(/[^\p{L}\p{N} ._-]/gu,'').trim()||'Document',contentMimeType:file.type||'application/octet-stream',base64Content:await fileToB64(file),disableConversionToGoogleType:true};
+  if(parentId)input.parentId=parentId;
+  const p=payloadOf(await mcp.callTool(DR,'create_file',input,{cache:false}));
+  const link=isUrl(p?.viewUrl)?p.viewUrl:p?.id&&/^[A-Za-z0-9_-]+$/.test(p.id)?`https://drive.google.com/file/d/${p.id}/view`:'';
+  if(!link)throw new Error('Drive did not return a link.');
+  return link;
+}
+const NUMOK=v=>v===''||v==null||isNaN(+v)?'':String(+v);
+async function addDocument(file,name){
+  if(addState.busy)return;
+  if(file.size>MAX_UP){addState.err='That file is over 15 MB.';render();return}
+  addState={busy:true,msg:'Reading the document…',last:null,err:''};render();
+  try{
+    let info;try{info=await readDoc(file,name)}catch(e){if(e?.code==='not_granted'||e?.code==='rate_limited')throw new Error(friendly(e)||e.message);throw e}
+    const kind=['expiry','bill','pay'].includes(info.kind)?info.kind:'expiry';
+    const cats=kind==='expiry'?EXP_CATS:kind==='bill'?BILL_CATS:null;
+    const rec=normRec({id:uid(),kind,title:(name||info.title||file.name.replace(/\.[^.]+$/,'')).slice(0,120),category:cats?(cats.includes(info.category)?info.category:'Other'):'',
+      date:ndate(info.date),amount:kind==='pay'?'':NUMOK(info.amount),recur:kind==='bill'?(RECUR[info.recur]?info.recur:'monthly'):'',gross:kind==='pay'?NUMOK(info.gross):'',net:kind==='pay'?NUMOK(info.net):'',file:'',notes:String(info.notes||'').slice(0,400)});
+    addState.msg='Saving the file to Google Drive…';render();
+    let upErr='';
+    if(mcp&&conns('googleDrive').length){try{rec.file=await uploadToDrive(file,rec.title+(file.name.match(/\.[^.]+$/)?.[0]||''))}catch(e){upErr=friendly(e)||e.message}}
+    else upErr='No Google Drive connection, so the file was not uploaded.';
+    if(upErr)rec.notes=(rec.notes+' (File not uploaded: '+upErr+')').trim();
+    if(!rec.date||(kind==='pay'&&rec.net==='')){addState={busy:false,msg:'',last:null,err:''};render();toast('Could not find all details. Please check and save.');openForm(kind,null,rec);return}
+    S.records.push(rec);addState={busy:false,msg:'',last:rec,err:upErr};addName='';
+    await save();toast('Added');
+  }catch(e){addState={busy:false,msg:'',last:null,err:e?.message||'Something went wrong.'};render()}
+}
+function viewAdd(){
+  const w=h('div',{},head('Add','Upload a document. The app reads it, fills in the dates and amounts, and saves it to Google Drive.'));
+  const nm=h('input',{type:'text',placeholder:'Name (optional), for example Car insurance',value:addName,maxlength:'120',oninput:e=>{addName=e.target.value}});
+  const fi=h('input',{type:'file',accept:'image/*,.pdf,.txt,.md,.csv',style:'display:none',onchange:e=>{const f=e.target.files[0];if(f)addDocument(f,addName.trim())}});
+  const dz=h('div',{class:'empty',style:'border:1.5px dashed var(--line);border-radius:12px;padding:28px;cursor:pointer',
+    ondragover:e=>e.preventDefault(),ondrop:e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)addDocument(f,addName.trim())},onclick:()=>fi.click()},
+    h('p',{style:'margin:0 0 10px'},addState.busy?addState.msg:'Drop a photo, screenshot, PDF or text file here'),
+    addState.busy?null:h('button',{class:'btn pri',type:'button'},'Choose a file'));
+  w.append(h('div',{class:'card'},h('div',{class:'f',style:'padding:14px'},h('label',{},'Name'),nm),h('div',{style:'padding:0 14px 14px'},dz,fi)));
+  if(addState.err)w.append(h('div',{class:'banner warn'},h('span',{},addState.err)));
+  const r=addState.last;
+  if(r)w.append(h('div',{class:'card'},h('h3',{},'Added'),h('div',{class:'row'},h('div',{class:'t'},h('b',{},r.title),
+      h('span',{},[({expiry:'ID or policy',bill:'Bill',pay:'Paycheck'})[r.kind],r.category,r.date?fmtDate(r.date):'',r.amount?money(+r.amount):'',r.kind==='pay'&&r.net!==''?'net '+money(+r.net):''].filter(Boolean).join(' · ')),
+      r.notes?h('span',{},r.notes):null),
+    fileBtn(r),h('button',{class:'btn sm',onclick:()=>openForm(r.kind,r)},'Edit'),
+    h('button',{class:'btn sm',onclick:async()=>{S.records=S.records.filter(x=>x.id!==r.id);S.deleted.push(r.id);addState.last=null;await save();toast('Removed')}},'Undo'))));
+  w.append(h('div',{class:'sub',style:'margin-top:10px'},'Claude reads the document to fill in the details, and you may be asked to allow that the first time. Full ID and account numbers are not stored. Check the dates it found, since alerts depend on them.'));
+  return w;
+}
+const VIEWS={home:viewHome,add:viewAdd,docs:viewDocs,bills:viewBills,pay:viewPay,search:viewSearch,connections:viewConnections,settings:viewSettings};
 function render(){
   const n=attention().length;
-  $('#navlinks').replaceChildren(...NAV.map(([k,l])=>h('button',{class:'nl'+(tab===k?' on':''),onclick:()=>{tab=k;render()}},l,k==='home'&&n?h('span',{class:'n'},n):k==='connections'&&syncState.status==='err'?h('span',{class:'n'},'!'):null)),mcp?h('button',{class:'nl',style:'margin-top:10px;font-weight:600',disabled:finding,onclick:()=>syncAll()},finding?'Syncing…':'Sync now'):null);
+  $('#navlinks').replaceChildren(...NAV.map(([k,l])=>h('button',{class:'nl'+(tab===k?' on':''),onclick:()=>{tab=k;render()}},l,k==='home'&&n?h('span',{class:'n'},n):k==='connections'&&syncState.status==='err'?h('span',{class:'n'},'!'):null)),mcp?h('button',{class:'nl',style:'margin-top:10px;font-weight:600',disabled:finding,onclick:()=>syncAll()},finding?'Syncing…':'Sync now'):'');
   $('#navfoot').textContent=footText();
   if(needGate){
     $('#main').replaceChildren(h('div',{class:'gate'},h('h1',{},'Welcome to Life Admin'),

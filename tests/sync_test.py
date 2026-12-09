@@ -10,6 +10,8 @@ from playwright.async_api import async_playwright
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 HEADER = ["id","kind","title","category","date","amount","recur","gross","net","file","notes","paid","lastPaid"]
 SHEET_ID = "TEST_SHEET_ID_0123456789"
+import base64
+PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
 MOCK = """
 (()=>{
 window.__sheet=[%s];window.__calls=[];
@@ -18,9 +20,12 @@ const mcp={callTool:async(server,tool,input)=>{
   if(tool==='get_values')return{payload:{range:input.range,values:window.__sheet.map(r=>[...r])}};
   if(tool==='update_values'){window.__sheet=input.values.map(r=>[...r]);return{payload:{}}}
   if(tool==='search_files')return{payload:{files:String(input.query).includes('modifiedTime')?[{id:'f1',title:'Car insurance 2027.pdf',viewUrl:'https://drive.google.com/file/d/f1/view',modifiedTime:'2026-12-01T00:00:00Z',mimeType:'application/pdf'}]:[]}};
+  if(tool==='create_file')return{payload:{id:input.mimeType?'fold1':'drv1',viewUrl:input.mimeType?undefined:'https://drive.google.com/file/d/drv1/view'}};
   if(tool==='search_threads')return{payload:{threads:[{id:'abc123',messages:[{id:'abc123',subject:'Your insurance renewal',sender:'billing@example.com'}],messageCount:1}]}};
 }};
-window.claude={use:async n=>n==='mcp'?mcp:null};
+const sample=async(prompt,opts)=>{window.__prompts=(window.__prompts||[]).concat([[prompt,!!(opts&&opts.images)]]);return{text:'Here: '+JSON.stringify({kind:'expiry',title:'Passport (US)',category:'Passport',date:'2027-03-04',amount:'',notes:'Renew 6 months early.'})}};
+sample.limits=async()=>({images:true});
+window.claude={use:async n=>n==='mcp'?mcp:n==='sample'?sample:null};
 })();
 """ % json.dumps(HEADER)
 
@@ -49,15 +54,23 @@ async def main():
   async with async_playwright() as p:
       # 1. A real Sheet ID in config.local.json turns sync on and is used for every call.
       b, pg, errors, srv = await run(p, {"connections": [{"type": "googleSheets", "name": "Test sheet", "spreadsheetId": SHEET_ID, "tab": "Records"}]})
-      await pg.click("text=+ ID or policy")
-      await pg.fill(".modal input[type=text]", "Passport")
-      await pg.fill(".modal input[type=date]", "2027-03-04")
-      await pg.click(".modal .btn.pri")
+      # Add tab: upload a picture, Claude reads it, the file goes to Drive, the record is saved and synced.
+      assert "+ ID or policy" not in await pg.inner_text("#main") and "+ Bill" not in await pg.inner_text("#main")
+      await pg.click(".nl:has-text('Add')")
+      await pg.fill("input[type=text]", "Passport")
+      await pg.set_input_files("input[type=file]", {"name": "scan.png", "mimeType": "image/png", "buffer": PNG})
+      await pg.wait_for_selector("text=Added", timeout=8000)
+      added = await pg.inner_text("#main")
+      assert "Passport" in added and "Mar 4, 2027" in added and "Open file" in added, added
+      prompts = await pg.evaluate("window.__prompts")
+      assert prompts and prompts[0][1] is True, prompts
       await pg.wait_for_timeout(3500)
       sheet = await pg.evaluate("window.__sheet")
-      assert sheet[1][2] == "Passport", sheet
+      assert sheet[1][2] == "Passport" and sheet[1][4] == "2027-03-04" and "drv1" in sheet[1][9], sheet
+      await pg.click(".nl:has-text('IDs')")
+      assert "+ Add" not in await pg.inner_text("#main")
       calls = await pg.evaluate("window.__calls")
-      assert all(c[2]["spreadsheetId"] == SHEET_ID for c in calls if c[1] != "search_files"), calls
+      assert all(c[2]["spreadsheetId"] == SHEET_ID for c in calls if c[1] in ("get_values", "update_values")), calls
 
       # 2. An edit made in the Sheet and a new row without an id are pulled in.
       await pg.evaluate("""()=>{const s=window.__sheet;s[1][4]='2027-05-05';
