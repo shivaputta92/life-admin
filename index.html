@@ -601,8 +601,7 @@ function viewHome(){
   const monthly=recs('bill').filter(r=>!r.paid&&r.recur==='monthly').reduce((s,r)=>s+(+r.amount||0),0);
   const net=recs('pay').filter(r=>r.date.startsWith(yr)).reduce((s,r)=>s+(+r.net||0),0);
   const tile=(k,v,s)=>h('div',{class:'tile'},h('div',{class:'k'},k),h('div',{class:'v'},v),h('div',{class:'s'},s));
-  const wrap=h('div',{},head('Today',new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'}),
-    h('button',{class:'btn',disabled:finding,onclick:()=>syncAll()},finding?'Syncing…':'Sync now'),h('button',{class:'btn pri',onclick:()=>{tab='add';render()}},'Add a document')));
+  const wrap=h('div',{},head('Today',new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'})));
   wrap.append(h('div',{class:'tiles'},
     tile('Expiring in 90 days',exp.length,exp.length?`Next: ${exp[0].r.title}`:'All clear'),
     tile('Bills due in 14 days',due.length,due.length?money(due.reduce((s,a)=>s+(+a.r.amount||0),0))+' total':'Nothing due'),
@@ -613,7 +612,6 @@ function viewHome(){
     wrap.append(h('div',{class:'card'},h('h3',{},'Start here'),h('div',{class:'empty'},
       h('p',{},'Upload a passport, an insurance policy or a bill on the Add tab. The app reads it and fills in the dates and amounts for you.'),
       h('div',{style:'display:flex;gap:8px;justify-content:center;flex-wrap:wrap'},
-        h('button',{class:'btn pri',onclick:()=>{tab='add';render()}},'Add a document'),
         h('button',{class:'btn',onclick:()=>{loadSample()}},'Load sample data')))));
     return wrap;
   }
