@@ -91,6 +91,12 @@ async def main():
       await pg.wait_for_timeout(3500)
       titles = [r[2] for r in (await pg.evaluate("window.__sheet"))[1:] if r[2]]
       assert titles == ["Water"], titles
+      # Check all: one click tests every connection and the summary counts active ones.
+      await pg.click(".nl:has-text('Connections')")
+      await pg.click("button:text-is('Check all')")
+      await pg.wait_for_timeout(800)
+      conn = await pg.inner_text("#main")
+      assert "active" in conn and "Search works" in conn and "2 active" in conn, conn
       # 8. Sync now: pulls the Sheet, scans Gmail and Drive, lists new finds once, and Dismiss removes one.
       await pg.click(".nl:has-text('Home')")
       await pg.click("#navlinks button:text-is('Sync now')")
@@ -154,6 +160,12 @@ async def main():
       calls = await pg.evaluate("window.__calls")
       gm = [c for c in calls if c[0] == "Gmail"]
       assert gm and all(c[1] == "search_threads" for c in gm), gm
+      # Check all: one click tests every connection and the summary counts active ones.
+      await pg.click(".nl:has-text('Connections')")
+      await pg.click("button:text-is('Check all')")
+      await pg.wait_for_timeout(800)
+      conn = await pg.inner_text("#main")
+      assert "active" in conn and "Search works" in conn and "2 active" in conn, conn
       # 8. Sync now: pulls the Sheet, scans Gmail and Drive, lists new finds once, and Dismiss removes one.
       await pg.click(".nl:has-text('Home')")
       await pg.click("#navlinks button:text-is('Sync now')")

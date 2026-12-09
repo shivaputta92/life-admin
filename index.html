@@ -447,6 +447,12 @@ async function testConn(c){
   }catch(e){connTest[c.id]=['bad',friendly(e).slice(0,60)]}
   softRender();
 }
+let checkingAll=false;
+async function checkAll(){
+  if(checkingAll)return;checkingAll=true;softRender();
+  try{await Promise.all((S.connections||[]).filter(c=>c.enabled!==false&&(!TYPES[c.type].needs||(TYPES[c.type].needs==='mcp'?mcp:desktop?.fs))).map(c=>testConn(c)))}
+  finally{checkingAll=false;render()}
+}
 async function checkLocals(){
   localCheckedAt=Date.now();
   for(const c of conns('localFolder')){const p=expand(c.path);const st=p?await desktop.fs.stat(p).catch(()=>null):null;connTest[c.id]=st&&st.isDirectory?['ok','Folder found']:['bad','Folder not found']}
@@ -533,7 +539,10 @@ function viewConnections(){
   if(mcp&&!mcpServers.length)refreshServers();
   if(desktop?.fs&&Date.now()-localCheckedAt>3e4)checkLocals();
   const list=S.connections||[];
-  const w=h('div',{},head('Connections','Everything this app reads from or syncs with. Removing one only stops the app using it.',h('button',{class:'btn pri',onclick:()=>openConn()},'+ Add connection')));
+  const w=h('div',{},head('Connections','Everything this app reads from or syncs with. Removing one only stops the app using it.',h('button',{class:'btn',disabled:checkingAll,onclick:()=>checkAll()},checkingAll?'Checking…':'Check all'),h('button',{class:'btn pri',onclick:()=>openConn()},'+ Add connection')));
+  const sts=list.map(statusOf),nOk=sts.filter(x=>x[0]==='ok').length,nBad=sts.filter(x=>x[0]==='bad'||x[0]==='warn').length,nOff=sts.filter(x=>x[1]==='Off').length,nUn=list.length-nOk-nBad-nOff;
+  if(list.length)w.append(h('div',{style:'display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px'},
+    h('span',{class:'chip ok'},nOk+' active'),nBad?h('span',{class:'chip bad'},nBad+' need attention'):null,nUn?h('span',{class:'chip mute'},nUn+' not checked yet'):null,nOff?h('span',{class:'chip mute'},nOff+' off'):null));
   const card=h('div',{class:'card'});
   if(!list.length)card.append(empty('No connections yet. Add Google Sheets to sync your records, or a folder to search.'));
   for(const c of list){
