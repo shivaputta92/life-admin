@@ -780,11 +780,28 @@ function parseJSON(t){
   const m=String(t||'').match(/\{[\s\S]*\}/);if(!m)throw new Error('Could not read the document.');
   return JSON.parse(m[0]);
 }
-async function readDoc(file,name){
+/* On a Mac, sips draws page 1 of a PDF as a picture and Spotlight already holds the PDF's text, so no download is needed. */
+async function pdfNative(path){
+  const tmp=((await desktop.os.tmpdir?.().catch(()=>''))||'/tmp').replace(/\/$/,'')+'/lifeadmin-'+uid()+'.jpg';
+  let images=[],text='';
+  try{
+    await desktop.childProcess.exec(`sips -s format jpeg -s formatOptions 70 --resampleHeightWidthMax 1600 ${shq(path)} --out ${shq(tmp)}`,{timeout:60000});
+    const b64=await desktop.fs.readFile(tmp,'base64');const bin=atob(b64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+    if(u.length>500)images=[new Blob([u],{type:'image/jpeg'})];
+  }catch{}
+  try{await desktop.fs.rm(tmp,{force:true})}catch{}
+  try{const r=await desktop.childProcess.exec(`mdls -raw -name kMDItemTextContent ${shq(path)}`,{timeout:20000});const t=String(r.stdout||'');if(t&&t!=='(null)')text=t.slice(0,6000)}catch{}
+  return {images,text};
+}
+async function readDoc(file,name,srcPath){
   const sample=await sampleP();if(!sample)throw new Error('Reading documents is not available in this view. Add it by hand from Home instead.');
   let images=[],text='';
   if(/^image\//.test(file.type))images=[await shrinkImage(file)];
-  else if(file.type==='application/pdf'||/\.pdf$/i.test(file.name)){try{const r=await pdfPages(file);images=r.images;text=r.text}catch{throw new Error("Couldn't open that PDF here. Try a photo or screenshot of it instead.")}}
+  else if(file.type==='application/pdf'||/\.pdf$/i.test(file.name)){
+    let r=null;
+    if(srcPath&&desktop?.childProcess)r=await pdfNative(srcPath).catch(()=>null);
+    if(!r||(!r.images.length&&!r.text))try{r=await pdfPages(file)}catch{throw new Error("Couldn't open that PDF here. Try a photo or screenshot of it instead.")}
+    images=r.images;text=r.text}
   else if(/^text\//.test(file.type)||/\.(txt|md|csv)$/i.test(file.name))text=(await file.text()).slice(0,8000);
   else throw new Error('Use a photo, screenshot, PDF or text file.');
   const lim=await sample.limits?.().catch(()=>({}))||{};
@@ -841,6 +858,7 @@ function viewAdd(){
     h('p',{style:'margin:0 0 10px'},addState.busy?addState.msg:'Drop a photo, screenshot, PDF or text file here'),
     addState.busy?null:h('button',{class:'btn pri',type:'button'},'Choose a file'));
   w.append(h('div',{class:'card'},h('div',{class:'f',style:'padding:14px'},h('label',{},'Name'),nm),h('div',{style:'padding:0 14px 14px'},dz,fi)));
+  if(desktop?.fs&&mcp)w.append(scanCard());
   if(addState.err)w.append(h('div',{class:'banner warn'},h('span',{},addState.err)));
   const r=addState.last;
   if(r)w.append(h('div',{class:'card'},h('h3',{},'Added'),h('div',{class:'row'},h('div',{class:'t'},h('b',{},r.title),
@@ -850,6 +868,92 @@ function viewAdd(){
     h('button',{class:'btn sm',onclick:async()=>{S.records=S.records.filter(x=>x.id!==r.id);S.deleted.push(r.id);addState.last=null;await save();toast('Removed')}},'Undo'))));
   w.append(h('div',{class:'sub',style:'margin-top:10px'},'Claude reads the document to fill in the details, and you may be asked to allow that the first time. Full ID and account numbers are not stored. Check the dates it found, since alerts depend on them.'));
   return w;
+}
+/* ---------- Scan my folders: find IDs, policies, pay stubs and bills in the folders listed in Connections, back them up to Drive, add records ---------- */
+let scanSt={busy:false,msg:'',cands:null,sel:new Set(),res:null,err:''};
+const SCAN_KW=/passport|licen[sc]e|\bvisa\b|i-?94|i-?797|i-?140|\bead\b|h-?1b|h-?4\b|green ?card|birth|marriage|insur|policy|geico|registration|pay ?stub|payslip|paycheck|pay ?checks|\bbills?\b|statement|lease|mortgage|utilit|ds-?160|\boci\b|medical|id ?card|approval|i-?20\b/i;
+const SCAN_BLOCK=/ssn|social ?security|w-?2|1040|1099|\btax|resume|\bcv\b|revocation/i;
+const SCAN_MIME={pdf:'application/pdf',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png'};
+const shq=s=>"'"+String(s).replace(/'/g,"'\\''")+"'";
+async function scanFolders(){
+  S.backed??={};
+  scanSt={busy:true,msg:'Searching your folders…',cands:null,sel:new Set(),res:null,err:''};render();
+  try{
+    const dirs=localDirs();
+    if(!dirs.length)throw new Error('No Mac folders are connected. Add one in Connections first.');
+    const seen=new Set(),out=[];
+    for(const d of dirs){
+      scanSt.msg='Searching '+(d.split('/').filter(Boolean).pop()||d)+'…';render();
+      const cmd=`find ${shq(d)} -maxdepth 7 -type f \\( -iname '*.pdf' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' \\) -size -15000k -size +8k -not -path '*/Library/*' -not -path '*/.*' -not -path '*/node_modules/*' -not -path '*.photoslibrary/*' -not -path '*/Applications/*' 2>/dev/null | head -60000`;
+      const r=await desktop.childProcess.exec(cmd,{timeout:180000}).catch(()=>({stdout:''}));
+      for(const p of String(r.stdout||'').split('\n')){
+        if(!p||seen.has(p)||S.backed[p])continue;seen.add(p);
+        const rel=p.startsWith(d+'/')?p.slice(d.length+1):p,name=p.split('/').pop(),ext=(name.match(/\.([^.]+)$/)?.[1]||'').toLowerCase();
+        if(!SCAN_MIME[ext]||SCAN_BLOCK.test(rel))continue;
+        if(!(ext==='pdf'?SCAN_KW.test(rel):SCAN_KW.test(name)))continue;
+        out.push({path:p,rel,name,ext,mime:SCAN_MIME[ext],folder:d.split('/').filter(Boolean).pop()||d});
+      }
+    }
+    out.sort((a,b)=>a.rel.localeCompare(b.rel));
+    scanSt={busy:false,msg:'',cands:out.slice(0,200),sel:new Set(out.slice(0,200).map(c=>c.path)),res:null,err:''};
+  }catch(e){scanSt={busy:false,msg:'',cands:null,sel:new Set(),res:null,err:e?.message||'Scan failed.'}}
+  render();
+}
+async function backupOne(c,res){
+  const b64=await desktop.fs.readFile(c.path,'base64');
+  const bin=atob(b64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+  const file=new File([u],c.name,{type:c.mime});
+  let info=null;
+  try{info=await readDoc(file,'',c.path)}catch(e){if(e?.code==='rate_limited'||e?.code==='not_granted')throw e}
+  const base=String(info?.title||c.name.replace(/\.[^.]+$/,'')).slice(0,100);
+  const link=await uploadToDrive(file,base+'.'+c.ext);
+  S.backed[c.path]=link;res.saved++;
+  const kind=['expiry','bill','pay'].includes(info?.kind)?info.kind:'';
+  const date=ndate(info?.date||'');
+  if(kind&&/^\d{4}-\d{2}-\d{2}$/.test(date)&&!(kind==='pay'&&NUMOK(info.net)==='')){
+    if(S.records.some(r=>r.kind===kind&&r.date===date&&r.title.toLowerCase()===base.toLowerCase())){res.dups++;return}
+    const cats=kind==='expiry'?EXP_CATS:kind==='bill'?BILL_CATS:null;
+    S.records.push(normRec({id:uid(),kind,title:base,category:cats?(cats.includes(info.category)?info.category:'Other'):'',date,
+      amount:kind==='pay'?'':NUMOK(info.amount),recur:kind==='bill'?(RECUR[info.recur]?info.recur:'monthly'):'',gross:kind==='pay'?NUMOK(info.gross):'',net:kind==='pay'?NUMOK(info.net):'',
+      file:link,notes:(String(info.notes||'').slice(0,300)+' Found in '+c.folder+'/'+c.rel.split('/').slice(0,-1).join('/')+'.').trim()}));
+    res.added++;
+  }else res.driveOnly++;
+}
+async function backupSelected(){
+  const list=(scanSt.cands||[]).filter(c=>scanSt.sel.has(c.path));if(!list.length)return;
+  if(!mcp||!conns('googleDrive').length){scanSt.err='Connect Google Drive first (Connections).';render();return}
+  S.backed??={};const res={saved:0,added:0,driveOnly:0,dups:0,failed:0,left:0,stop:''};
+  scanSt.busy=true;scanSt.err='';
+  for(let i=0;i<list.length;i++){
+    scanSt.msg=`Backing up ${i+1} of ${list.length}: ${list[i].name}`;render();
+    try{await backupOne(list[i],res)}
+    catch(e){
+      if(e?.code==='rate_limited'||e?.code==='not_granted'||e?.code==='needs_reauth'){res.stop=friendly(e)||e.message;res.left=list.length-i;break}
+      res.failed++;
+    }
+  }
+  scanSt.busy=false;scanSt.msg='';scanSt.res=res;
+  scanSt.cands=scanSt.cands.filter(c=>!S.backed[c.path]);scanSt.sel=new Set([...scanSt.sel].filter(p=>!S.backed[p]));
+  await save();
+}
+function scanCard(){
+  const st=scanSt,c=st.cands,n=c?c.filter(x=>st.sel.has(x.path)).length:0;
+  const kids=[h('h3',{},'Scan my folders'),h('div',{class:'sub',style:'padding:0 14px 10px'},'Looks through the Mac folders in Connections for IDs, passports, licenses, insurance, pay stubs and bills. You pick which to keep. Each one is copied to Google Drive and added here with its dates. Files with SSN or tax in the name are skipped.')];
+  const act=h('div',{style:'padding:0 14px 14px;display:flex;gap:8px;flex-wrap:wrap'});
+  act.append(h('button',{class:'btn pri',disabled:st.busy,onclick:scanFolders},st.busy?(st.msg||'Working…'):c?'Scan again':'Scan folders'));
+  if(c&&c.length&&!st.busy){
+    act.append(h('button',{class:'btn',onclick:()=>{st.sel=st.sel.size===c.length?new Set():new Set(c.map(x=>x.path));render()}},st.sel.size===c.length?'Select none':'Select all'));
+    act.append(h('button',{class:'btn pri',disabled:!n,onclick:backupSelected},`Back up ${n} selected`));
+  }
+  kids.push(act);
+  if(st.err)kids.push(h('div',{class:'banner warn'},h('span',{},st.err)));
+  const r=st.res;
+  if(r)kids.push(h('div',{class:'banner info'},h('span',{},`Copied ${r.saved} to Drive. Added ${r.added} records${r.driveOnly?`, ${r.driveOnly} saved to Drive only (no expiry or due date found)`:''}${r.dups?`, ${r.dups} already tracked`:''}${r.failed?`, ${r.failed} failed`:''}.${r.stop?' Stopped early: '+r.stop+` ${r.left} left. Scan again later to finish.`:''} Check the dates it read.`)));
+  if(c&&!c.length)kids.push(h('div',{class:'sub',style:'padding:0 14px 14px'},'Nothing new found.'));
+  if(c&&c.length)kids.push(...c.slice(0,200).map(x=>h('label',{class:'row',style:'cursor:pointer'},
+    h('input',{type:'checkbox',checked:st.sel.has(x.path),disabled:st.busy,onchange:e=>{e.target.checked?st.sel.add(x.path):st.sel.delete(x.path);render()}}),
+    h('div',{class:'t'},h('b',{},x.name),h('span',{},x.folder+'/'+x.rel.split('/').slice(0,-1).join('/'))))));
+  return h('div',{class:'card'},kids);
 }
 const VIEWS={home:viewHome,add:viewAdd,docs:viewDocs,bills:viewBills,pay:viewPay,search:viewSearch,connections:viewConnections,settings:viewSettings};
 function render(){

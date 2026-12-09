@@ -104,3 +104,6 @@ A connection type is an entry in the `TYPES` table in `index.html`, plus its fie
 
 MIT
 
+## Scan my folders
+
+On the Add tab, **Scan folders** searches the Mac folders listed in Connections for passports, licenses, visas, insurance, pay stubs and bills. You tick the files you want, and each one is copied to Google Drive and added as a record with the dates Claude reads from it (page 1 of a PDF is read on the Mac with `sips`, so nothing extra is downloaded). Files with SSN or tax in the path are skipped, and files already backed up are not offered again. Test: `python3 tests/scan_test.py`.
