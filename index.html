@@ -824,8 +824,35 @@ async function driveFolderId(){
   }catch{}
   return '';
 }
-async function uploadToDrive(file,title){
-  const parentId=await driveFolderId();
+const DRIVE_FOLDERS=[
+  ['Immigration',/immigra|visa|i-?94|\bead\b|h-?1b|h-?4|uscis|i-?797|i-?140|\boci\b|ds-?160|biometric/],
+  ['Passports',/passport/],
+  ['Birth and Marriage Certificates',/birth|marriage|apostil/],
+  ['Driver Licenses',/driver|licen[sc]e/],
+  ['Paychecks and Tax',/pay ?stub|paycheck|payroll|salary|w-?2|1099|1040|\btax\b|employment|experience letter/],
+  ['Vehicles and Car Insurance',/vehicle|\btitle\b|car |auto|geico|registration|ticket|citation/],
+  ['Health Insurance',/health|medical|dental|cigna|vision/],
+  ['Home and Bills',/mortgage|hoa|electric|water|internet|trash|property|home insurance|utility|bill/]
+];
+function driveFolderName(info,title,kind){
+  const t=[info?.category,title,kind||info?.kind].filter(Boolean).join(' ').toLowerCase();
+  if((kind||info?.kind)==='pay')return 'Paychecks and Tax';
+  for(const[n,re]of DRIVE_FOLDERS)if(re.test(t))return n;
+  return 'Other Documents';
+}
+async function driveSubFolderId(name){
+  const root=await driveFolderId();if(!root)return '';
+  S.subFolders??={};if(S.subFolders[name])return S.subFolders[name];
+  try{
+    const f=payloadOf(await mcp.callTool(DR,'search_files',{query:`parentId = '${root}' and title = '${name}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`,pageSize:1,excludeContentSnippets:true},{cache:false}))?.files?.[0];
+    if(f?.id){S.subFolders[name]=f.id;return f.id}
+    const c=payloadOf(await mcp.callTool(DR,'create_file',{title:name,mimeType:'application/vnd.google-apps.folder',parentId:root},{cache:false}));
+    if(c?.id){S.subFolders[name]=c.id;return c.id}
+  }catch{}
+  return root;
+}
+async function uploadToDrive(file,title,folderName){
+  const parentId=folderName?await driveSubFolderId(folderName):await driveFolderId();
   const input={title:title.replace(/[^\p{L}\p{N} ._-]/gu,'').trim()||'Document',contentMimeType:file.type||'application/octet-stream',base64Content:await fileToB64(file),disableConversionToGoogleType:true};
   if(parentId)input.parentId=parentId;
   const p=payloadOf(await mcp.callTool(DR,'create_file',input,{cache:false}));
@@ -846,7 +873,7 @@ async function addDocument(file,name){
       date:ndate(info.date),amount:kind==='pay'?'':NUMOK(info.amount),recur:kind==='bill'?(RECUR[info.recur]?info.recur:'monthly'):'',gross:kind==='pay'?NUMOK(info.gross):'',net:kind==='pay'?NUMOK(info.net):'',file:'',notes:String(info.notes||'').slice(0,800)});
     addState.msg='Saving the file to Google Drive…';render();
     let upErr='';
-    if(mcp&&conns('googleDrive').length){try{rec.file=await uploadToDrive(file,rec.title+(file.name.match(/\.[^.]+$/)?.[0]||''))}catch(e){upErr=friendly(e)||e.message}}
+    if(mcp&&conns('googleDrive').length){try{rec.file=await uploadToDrive(file,rec.title+(file.name.match(/\.[^.]+$/)?.[0]||''),driveFolderName({category:rec.category},rec.title,rec.kind))}catch(e){upErr=friendly(e)||e.message}}
     else upErr='No Google Drive connection, so the file was not uploaded.';
     if(upErr)rec.notes=(rec.notes+' (File not uploaded: '+upErr+')').trim();
     if((kind!=='doc'&&!rec.date)||(kind==='pay'&&rec.net==='')){addState={busy:false,msg:'',last:null,err:''};render();toast('Could not find all details. Please check and save.');openForm(kind,null,rec);return}
@@ -910,7 +937,7 @@ async function backupOne(c,res){
   let info=null;
   try{info=await readDoc(file,'',c.path)}catch(e){if(e?.code==='rate_limited'||e?.code==='not_granted')throw e}
   const base=String(info?.title||c.name.replace(/\.[^.]+$/,'')).slice(0,100);
-  const link=await uploadToDrive(file,base+'.'+c.ext);
+  const link=await uploadToDrive(file,base+'.'+c.ext,driveFolderName(info,base,''));
   S.backed[c.path]=link;res.saved++;
   const kind=['expiry','bill','pay'].includes(info?.kind)?info.kind:'';
   const date=ndate(info?.date||'');
