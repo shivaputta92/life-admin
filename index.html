@@ -898,7 +898,7 @@ function viewAdd(){
       r.notes?h('span',{},r.notes):null),
     fileBtn(r),r.kind==='doc'?null:h('button',{class:'btn sm',onclick:()=>openForm(r.kind,r)},'Edit'),
     h('button',{class:'btn sm',onclick:async()=>{S.records=S.records.filter(x=>x.id!==r.id);S.deleted.push(r.id);addState.last=null;await save();toast('Removed')}},'Undo'))));
-  w.append(h('div',{class:'sub',style:'margin-top:10px'},'Claude reads the document to fill in the details, and you may be asked to allow that the first time. Full ID and account numbers are not stored. Check the dates it found, since alerts depend on them.'));
+  w.append(h('div',{class:'sub',style:'margin-top:10px'},'Claude reads the document to fill in the details, and you may be asked to allow that the first time. Full ID and account numbers are saved in the notes, so keep your Drive folder and Sheet private. Check the dates it found, since alerts depend on them.'));
   return w;
 }
 /* ---------- Scan my folders: find IDs, policies, pay stubs and bills in the folders listed in Connections, back them up to Drive, add records ---------- */
