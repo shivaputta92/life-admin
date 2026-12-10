@@ -87,6 +87,9 @@ code{background:var(--bg);padding:1px 6px;border-radius:5px;font-size:12px}
 <script type="module">
 const $=s=>document.querySelector(s);
 function h(tag,a,...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(a||{})){if(k==='class')e.className=v;else if(k.startsWith('on'))e[k]=v;else if(v!==false&&v!=null)e.setAttribute(k,v===true?'':v)}for(const kid of kids.flat()){if(kid==null||kid===false)continue;e.append(kid&&kid.nodeType?kid:document.createTextNode(String(kid)))}return e}
+let hideNet=true;try{hideNet=localStorage.getItem('la_hideNet')!=='0'}catch(e){}
+const mnet=n=>hideNet?'••••':money(n);
+function netToggle(){return h('button',{class:'btn sm',onclick:()=>{hideNet=!hideNet;try{localStorage.setItem('la_hideNet',hideNet?'1':'0')}catch(e){}render()}},hideNet?'Show net pay':'Hide net pay')}
 const money=n=>(n===''||n==null||isNaN(+n))?'—':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(+n);
 const uid=()=>Math.random().toString(36).slice(2,10);
 const today=()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),d.getDate())};
@@ -606,7 +609,8 @@ function viewHome(){
     tile('Expiring in 90 days',exp.length,exp.length?`Next: ${exp[0].r.title}`:'All clear'),
     tile('Bills due in 14 days',due.length,due.length?money(due.reduce((s,a)=>s+(+a.r.amount||0),0))+' total':'Nothing due'),
     tile('Monthly home bills',money(monthly),`${recs('bill').filter(r=>!r.paid&&r.recur==='monthly').length} recurring`),
-    tile(`Net pay ${yr}`,money(net),`${recs('pay').filter(r=>r.date.startsWith(yr)).length} paychecks logged`)));
+    tile(`Net pay ${yr}`,mnet(net),`${recs('pay').filter(r=>r.date.startsWith(yr)).length} paychecks logged`)));
+  wrap.append(h('div',{style:'margin:-6px 0 10px'},netToggle()));
   const fc=findsCard();if(fc)wrap.append(fc);
   if(!S.records.length){
     wrap.append(h('div',{class:'card'},h('h3',{},'Start here'),h('div',{class:'empty'},
@@ -636,12 +640,13 @@ function viewPay(){
   const all=recs('pay').sort((a,b)=>b.date.localeCompare(a.date));
   const years=[...new Set(all.map(r=>r.date.slice(0,4)))];
   const w=h('div',{},head('Paychecks','Every paycheck in one place, with year totals.'));
+  w.append(h('div',{style:'margin:0 0 10px'},netToggle()));
   if(!all.length)w.append(h('div',{class:'card'},empty('No paychecks logged yet. Add one, or export your pay stubs into a folder and link each file.')));
   for(const y of years){
     const rows=all.filter(r=>r.date.startsWith(y));const sum=k=>rows.reduce((s,r)=>s+(+r[k]||0),0);
-    w.append(h('div',{class:'card'},h('h3',{},h('span',{},y),h('span',{style:'font-weight:500;color:var(--mute)'},`${rows.length} paychecks · gross ${money(sum('gross'))} · net ${money(sum('net'))}`)),
+    w.append(h('div',{class:'card'},h('h3',{},h('span',{},y),h('span',{style:'font-weight:500;color:var(--mute)'},`${rows.length} paychecks · gross ${money(sum('gross'))} · net ${mnet(sum('net'))}`)),
       h('table',{},h('thead',{},h('tr',{},h('th',{},'Date'),h('th',{},'Employer'),h('th',{class:'r'},'Gross'),h('th',{class:'r'},'Net'),h('th',{},''))),
-        h('tbody',{},rows.map(r=>h('tr',{},h('td',{},fmtDate(r.date)),h('td',{},r.title,r.sample?' (sample)':''),h('td',{class:'r'},money(r.gross)),h('td',{class:'r'},money(r.net)),
+        h('tbody',{},rows.map(r=>h('tr',{},h('td',{},fmtDate(r.date)),h('td',{},r.title,r.sample?' (sample)':''),h('td',{class:'r'},money(r.gross)),h('td',{class:'r'},mnet(r.net)),
           h('td',{class:'r'},fileBtn(r),' ',h('button',{class:'btn sm',onclick:()=>openForm('pay',r)},'Edit'))))))));
   }
   return w;
@@ -862,7 +867,7 @@ function viewAdd(){
   if(addState.err)w.append(h('div',{class:'banner warn'},h('span',{},addState.err)));
   const r=addState.last;
   if(r)w.append(h('div',{class:'card'},h('h3',{},'Added'),h('div',{class:'row'},h('div',{class:'t'},h('b',{},r.title),
-      h('span',{},[({expiry:'ID or policy',bill:'Bill',pay:'Paycheck',doc:'Vault'})[r.kind],r.category,r.date?fmtDate(r.date):'',r.amount?money(+r.amount):'',r.kind==='pay'&&r.net!==''?'net '+money(+r.net):''].filter(Boolean).join(' · ')),
+      h('span',{},[({expiry:'ID or policy',bill:'Bill',pay:'Paycheck',doc:'Vault'})[r.kind],r.category,r.date?fmtDate(r.date):'',r.amount?money(+r.amount):'',r.kind==='pay'&&r.net!==''?'net '+mnet(+r.net):''].filter(Boolean).join(' · ')),
       r.notes?h('span',{},r.notes):null),
     fileBtn(r),r.kind==='doc'?null:h('button',{class:'btn sm',onclick:()=>openForm(r.kind,r)},'Edit'),
     h('button',{class:'btn sm',onclick:async()=>{S.records=S.records.filter(x=>x.id!==r.id);S.deleted.push(r.id);addState.last=null;await save();toast('Removed')}},'Undo'))));
