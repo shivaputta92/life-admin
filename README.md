@@ -8,6 +8,8 @@
 
 <p align="center"><sub>Screenshots use invented sample data.</sub></p>
 
+**Also on your phone:** [Life Admin for Android](https://github.com/shivaputta92/life-admin-android) is a view-only companion app. This Mac app is the admin (uploads, scans, Claude reads your documents); the Android app finds your records sheet in your own Google Drive and lets you view, search and download.
+
 ## What it does
 
 1. **Search everything from one box.** Ask for "passport", "pay stub" or "birth certificate" and get your tracked records, files on your Mac (through Spotlight) and files in Google Drive together.
